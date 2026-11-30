@@ -1,0 +1,5 @@
+{
+  "name": "flashai-shared",
+  "private": true,
+  "type": "module"
+}

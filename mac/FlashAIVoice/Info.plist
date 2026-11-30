@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>local.flashai.voice</string>
+<key>CFBundleName</key><string>FlashAI Voice</string>
+<key>CFBundleExecutable</key><string>FlashAIVoice</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.1</string>
+<key>CFBundleVersion</key><string>2</string>
+<key>LSUIElement</key><true/>
+<key>NSMicrophoneUsageDescription</key><string>Listen for Hey FlashAI on this Mac while background listening is enabled.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>Recognize your wake phrase on this Mac. If you allow Apple Speech for Hindi questions, macOS may send the question audio to Apple. FlashAI sends the recognized question to your local server.</string>
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>FlashAI Voice</string><key>CFBundleURLSchemes</key><array><string>flashai-voice</string></array></dict></array>
+</dict></plist>

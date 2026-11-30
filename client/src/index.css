@@ -1,0 +1,99 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="dark"] {
+  --bg-canvas: #0b0f17;
+  --bg-surface: #121824;
+  --bg-elevated: #1a2234;
+  --bg-card-hover: #1f293d;
+  --border-subtle: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --text-primary: #f4f6fb;
+  --text-secondary: #9aa7bd;
+  --text-muted: #6f7c94;
+  --accent: #4f7cff;
+  --accent-soft: rgba(79, 124, 255, 0.16);
+  --accent-violet: #8b5cf6;
+  --success: #22c55e;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+}
+
+[data-theme="light"] {
+  --bg-canvas: #f8f9fb;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f1f4f9;
+  --bg-card-hover: #e8edf5;
+  --border-subtle: rgba(15, 23, 42, 0.09);
+  --border-strong: rgba(15, 23, 42, 0.16);
+  --text-primary: #111827;
+  --text-secondary: #444d5c;
+  --text-muted: #6b7280;
+  --accent: #2563eb;
+  --accent-soft: rgba(37, 99, 235, 0.1);
+  --accent-violet: #6d28d9;
+  --success: #16a34a;
+  --warning: #d97706;
+  --danger: #dc2626;
+}
+
+[data-contrast="high"] {
+  --border-subtle: var(--text-secondary);
+  --border-strong: var(--text-primary);
+}
+
+[data-contrast="high"][data-theme="dark"] {
+  --bg-canvas: #070a10;
+  --bg-surface: #0e1420;
+  --text-primary: #ffffff;
+  --text-secondary: #e2e8f0;
+}
+
+[data-contrast="high"][data-theme="light"] {
+  --bg-canvas: #ffffff;
+  --bg-surface: #ffffff;
+  --text-primary: #000000;
+  --text-secondary: #1e293b;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-locale, 'Inter', system-ui, -apple-system, sans-serif);
+  overflow-x: clip;
+}
+
+[data-font-scale="large"] {
+  font-size: 18px;
+}
+
+.font-editorial {
+  font-family: 'Newsreader', var(--font-locale, Georgia, serif);
+}
+
+[dir="rtl"] .font-editorial {
+  font-family: var(--font-locale, 'Noto Sans Arabic', 'Noto Nastaliq Urdu', sans-serif);
+  line-height: 1.65;
+}
+
+/* Ensure Leaflet map tiles and React Flow stay nicely contained */
+.leaflet-container {
+  z-index: 10;
+  font-family: inherit;
+}
+
+/* Custom slim scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+}

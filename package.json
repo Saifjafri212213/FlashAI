@@ -1,0 +1,19 @@
+{
+  "name": "flashai-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FlashAI — Universal Voice-First AI News Intelligence Platform",
+  "scripts": {
+    "dev": "concurrently -n API,WEB -c blue,violet \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "build": "npm --prefix server run build && npm --prefix client run build",
+    "start": "npm --prefix server run start",
+    "mac:voice:build": "sh mac/FlashAIVoice/build.sh",
+    "test": "npm run check:i18n && npm --prefix server run test && npm --prefix client run test",
+    "check:i18n": "tsx server/src/scripts/checkI18n.ts"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.7",
+    "playwright-core": "^1.52.0",
+    "tsx": "^4.20.0"
+  }
+}
