@@ -1,0 +1,7 @@
+{
+  "framework": null,
+  "installCommand": "npm ci --prefix client --include=dev",
+  "buildCommand": "npm run build --prefix client",
+  "outputDirectory": "client/dist",
+  "rewrites": [{ "source": "/((?!assets/).*)", "destination": "/index.html" }]
+}

@@ -11,6 +11,11 @@ import type {
   UserPreferences,
 } from '@shared/types';
 
+export function apiUrl(path: string): string {
+  const base = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+  return `${base}${path}`;
+}
+
 function getDeviceUserId(): string {
   if (typeof window === 'undefined') return 'default-user';
   let id = localStorage.getItem('flashai.userId');
@@ -22,7 +27,7 @@ function getDeviceUserId(): string {
 }
 
 async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const res = await fetch(path, {
+  const res = await fetch(apiUrl(path), {
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -229,7 +234,7 @@ export async function sendAgentChat(params: {
   history?: Array<{ role: 'user' | 'assistant'; text: string; storyId?: string; citationIds?: string[]; searchTopic?: string }>;
 }, onLead?: (text: string, language: LocaleCode) => void): Promise<AgentChatResponse> {
   if (!onLead) return apiRequest('/api/agent/chat', { method: 'POST', body: JSON.stringify(params) });
-  const response = await fetch('/api/agent/chat', {
+  const response = await fetch(apiUrl('/api/agent/chat'), {
     method: 'POST', body: JSON.stringify(params),
     headers: { Accept: 'application/x-ndjson', 'Content-Type': 'application/json', 'x-flashai-user': getDeviceUserId() },
   });

@@ -10,7 +10,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@rolldown/binding-darwin-arm64": "^1.3.4",
     "@xyflow/react": "^13.0.3",
     "framer-motion": "^14.14.0",
     "leaflet": "^1.9.4",

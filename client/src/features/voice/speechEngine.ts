@@ -1,5 +1,6 @@
 import type { LocaleCode } from '@shared/types';
 import { getLocaleDefinition } from '@shared/locales';
+import { apiUrl } from '../../shared/api';
 
 export type SpeechStatus = 'idle' | 'listening' | 'speaking' | 'paused';
 
@@ -560,7 +561,7 @@ export class FlashSpeechController {
   }
 
   private async fetchAudio(text: string, signal: AbortSignal): Promise<Blob> {
-    const response = await fetch('/api/voice/speak', {
+    const response = await fetch(apiUrl('/api/voice/speak'), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text, language: speechLocaleForSegment(this.locale, text) }),
       signal: AbortSignal.any([signal, AbortSignal.timeout(24000)]),
