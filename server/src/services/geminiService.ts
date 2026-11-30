@@ -1187,6 +1187,61 @@ function formatInShortReply(text: string): string {
   return `${words.slice(0, 56).join(' ').replace(/[.,;:]$/, '')}.`;
 }
 
+function replyToConversationalGreeting(message: string, responseLanguage: LocaleCode): string | null {
+  const cleaned = message
+    .replace(/\b(flash\s*ai|flash\s*eye|flash)\b|फ़?्ल[ैे]श(?:\s*ए\s*आई)?/giu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const normalized = cleaned.replace(/[,.!?।]+$/g, '').trim();
+  if (!normalized) {
+    return responseLanguage === 'hi'
+      ? 'आप क्या जानना चाहते हैं?'
+      : responseLanguage === 'hi-Latn'
+        ? 'Aap kya jaanna chahte hain?'
+        : 'What do you want to know?';
+  }
+  if (/\b(news|story|headline|report|search|save|bookmark|briefing|quiz|khabar)\b|खबर|समाचार/iu.test(normalized)) {
+    return null;
+  }
+
+  const lower = normalized.toLowerCase();
+  const isWellbeing = /^(?:how are you|how r u|how's it going|what's up|whats up|kaise ho|kaise hain|kya haal(?: hai)?|sab theek|कैसे हो|कैसे हैं|क्या हाल(?: है| हैं)?)$/iu.test(normalized);
+  const isCasualHindi = /^(?:suno|bhai|yaar|dost|arey|सुनो|भाई|यार|दोस्त|अरे)(?:\s+(?:kaise ho|kya haal|कैसे हो))?$/iu.test(normalized);
+  const isNamaste = /^(?:namaste|namaskar|pranam|नमस्ते|नमस्कार|प्रणाम)$/iu.test(normalized);
+  const timeMatch = /^(?:good\s+(morning|afternoon|evening)|शुभ\s*(?:प्रभात|संध्या))$/iu.exec(lower);
+  const isHello = /^(?:hello|hi|hey|hii|helo|हेलो|हाय|हे)$/iu.test(normalized);
+
+  if (!isWellbeing && !isCasualHindi && !isNamaste && !timeMatch && !isHello) {
+    return null;
+  }
+
+  if (responseLanguage === 'hi') {
+    if (isWellbeing) return 'मैं ठीक हूँ! बताइए, आप क्या जानना चाहते हैं?';
+    if (isCasualHindi) return 'हाँ बताओ, क्या जानना चाहते हो?';
+    if (isNamaste) return 'नमस्ते! आप क्या जानना चाहते हैं?';
+    if (isHello) return 'हेलो! आप क्या जानना चाहते हैं?';
+    return 'आप क्या जानना चाहते हैं?';
+  }
+
+  if (responseLanguage === 'hi-Latn') {
+    if (isWellbeing) return 'Main theek hoon! Bataiye, aap kya jaanna chahte hain?';
+    if (isCasualHindi) return 'Haan batao, kya jaanna chahte ho?';
+    if (isNamaste) return 'Namaste! Aap kya jaanna chahte hain?';
+    if (isHello) return 'Hello! Aap kya jaanna chahte hain?';
+    return 'Aap kya jaanna chahte hain?';
+  }
+
+  if (isWellbeing) return "I'm doing well! What do you want to know?";
+  if (timeMatch?.[1]) {
+    const part = timeMatch[1][0].toUpperCase() + timeMatch[1].slice(1).toLowerCase();
+    return `Good ${part}! What do you want to know?`;
+  }
+  if (isNamaste) return 'Namaste! What do you want to know?';
+  if (/^hi/i.test(lower)) return 'Hi! What do you want to know?';
+  if (/^hello/i.test(lower)) return 'Hello! What do you want to know?';
+  return 'What do you want to know?';
+}
+
 export async function runAgentTurn(params: {
   message: string;
   stories: NewsStory[];
@@ -1211,6 +1266,18 @@ export async function runAgentTurn(params: {
   const detectedInputLanguage = detectLanguageFromText(message, conversationLanguage);
   const explicitTarget = detectRequestedTargetLanguage(message);
   const responseLanguage = preferredLanguage || explicitTarget || detectedInputLanguage || conversationLanguage;
+  const greetingReply = !lockSelectedStory ? replyToConversationalGreeting(message, responseLanguage) : null;
+  if (greetingReply) {
+    return {
+      reply: greetingReply,
+      detectedInputLanguage,
+      responseLanguage,
+      citations: [],
+      actions: [],
+      conciseMode,
+      mode: 'demo',
+    };
+  }
   const lower = message.toLowerCase();
   const index = newsroomIndex(stories);
   async function answerFromSearch(query: string): Promise<AgentChatResponse> {

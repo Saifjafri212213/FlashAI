@@ -7,6 +7,7 @@ final class AssistantPanel: NSObject {
     private let body = NSTextView()
     private var question = ""
     private var answer = ""
+    private var promptText: String?
     private var hindi = false
     var onOpenFlashAI: (() -> Void)?
 
@@ -106,8 +107,9 @@ final class AssistantPanel: NSObject {
         window.orderFrontRegardless()
     }
 
-    func begin(hindi: Bool) {
+    func begin(hindi: Bool, prompt: String? = nil) {
         self.hindi = hindi
+        self.promptText = prompt
         question = ""
         answer = ""
         setStatus(hindi ? "सुन रहा हूँ…" : "Listening…")
@@ -158,7 +160,8 @@ final class AssistantPanel: NSObject {
         }
         let muted = NSColor(calibratedWhite: 0.65, alpha: 1)
         if question.isEmpty && answer.isEmpty {
-            append(hindi ? "मैं आपकी कैसे मदद करूँ?\n\nअपना सवाल पूछें।" : "How can I help?\n\nAsk your question.", size: 17, weight: .medium, color: .white)
+            let fallbackPrompt = hindi ? "आप क्या जानना चाहते हैं?" : "What do you want to know?"
+            append(promptText ?? fallbackPrompt, size: 17, weight: .medium, color: .white)
         } else {
             if !question.isEmpty {
                 append(hindi ? "आपने पूछा\n" : "YOU ASKED\n", size: 11, weight: .semibold, color: muted)

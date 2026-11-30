@@ -166,17 +166,92 @@ export function playWakeChime(): void {
   }
 }
 
+const WAKE_QUESTIONS_BY_LOCALE: Record<LocaleCode, string> = {
+  en: 'What do you want to know?',
+  hi: 'आप क्या जानना चाहते हैं?',
+  'hi-Latn': 'Aap kya jaanna chahte hain?',
+  bn: 'আপনি কী জানতে চান?',
+  ta: 'நீங்கள் என்ன தெரிந்து கொள்ள விரும்புகிறீர்கள்?',
+  te: 'మీరు ఏమి తెలుసుకోవాలనుకుంటున్నారు?',
+  mr: 'तुम्हाला काय जाणून घ्यायचे आहे?',
+  gu: 'તમે શું જાણવા માંગો છો?',
+  pa: 'ਤੁਸੀਂ ਕੀ ਜਾਣਨਾ ਚਾਹੁੰਦੇ ਹੋ?',
+  ur: 'آپ کیا جاننا چاہتے ہیں؟',
+  kn: 'ನೀವು ಏನು ತಿಳಿದುಕೊಳ್ಳಲು ಬಯಸುತ್ತೀರಿ?',
+  ml: 'നിങ്ങൾക്ക് എന്താണ് അറിയേണ്ടത്?',
+  or: 'ଆପଣ କଣ ଜାଣିବାକୁ ଚାହୁଁଛନ୍ତି?',
+  as: 'আপুনি কি জানিব বিচাৰে?',
+  es: '¿Qué quieres saber?',
+  fr: 'Que voulez-vous savoir ?',
+  de: 'Was möchten Sie wissen?',
+  pt: 'O que você quer saber?',
+  ar: 'ماذا تريد أن تعرف؟',
+  zh: '你想知道什么？',
+  ja: '何を知りたいですか？',
+  ko: '무엇을 알고 싶으신가요?',
+};
+
 export function extractWakeWordCommand(rawTranscript: string): {
   woke: boolean;
   trailingQuery: string;
 } {
   const normalized = rawTranscript.replace(/\s+/g, ' ').trim();
   const wakeRegex =
-    /(?:^|\b)(?:(?:(?:hey|ok|okay|hi|suno|hello)[,\s]+)?(?:flash\s*ai|flash\s*eye|flash\s*a\.?\s*i\.?|फ्लैश\s*एआई|फ्लैश)|(?:hey|hi|hello|okay|ok|suno)[,\s]+flash)(?=$|[,\s.:!?।])/i;
+    /(?:^|[\s,.;:!?।])(?:(?:(?:hey|ok|okay|hi|suno|hello|namaste|namaskar|bhai|yaar|good\s+(?:morning|afternoon|evening)|हे|हेलो|हाय|सुनो|नमस्ते|नमस्कार|प्रणाम|जी|भाई|यार)[,\s]+)?(?:flash\s*ai|flash\s*eye|flash\s*a\.?\s*i\.?|फ़?्ल[ैे]श(?:\s*(?:ए\s*आई|एआइ|एआई))?)|(?:hey|hi|hello|okay|ok|suno|namaste|namaskar|bhai|yaar|good\s+(?:morning|afternoon|evening)|हे|हेलो|हाय|सुनो|नमस्ते|नमस्कार|प्रणाम|जी|भाई|यार)[,\s]+flash)(?=$|[\s,.;:!?।])/i;
   const match = wakeRegex.exec(normalized);
   if (!match) return { woke: false, trailingQuery: '' };
   const after = normalized.slice(match.index + match[0].length).replace(/^[\s,.:;!?-]+/, '').trim();
   return { woke: true, trailingQuery: after };
+}
+
+export function buildWakeReply(
+  rawTranscript: string,
+  conversationLanguage: LocaleCode = 'en'
+): { text: string; locale: LocaleCode } {
+  const normalized = rawTranscript.replace(/\s+/g, ' ').trim();
+  const lower = normalized.toLowerCase();
+
+  let locale: LocaleCode = conversationLanguage;
+  if (/[\u0900-\u097F]/.test(normalized)) {
+    const marathiWords = /(?:^|[^\p{L}\p{M}])(?:आहे|काय|बातम्या|सांगा|झाले|मला)(?=$|[^\p{L}\p{M}])/u;
+    locale = marathiWords.test(normalized) || conversationLanguage === 'mr' ? 'mr' : 'hi';
+  } else if (/\b(suno|namaste|namaskar|pranam|bhai|yaar|dost|kya|haan|han|sun|bata|batao|bolo|acha|accha|kaise)\b/i.test(lower)) {
+    locale = 'hi-Latn';
+  }
+
+  const isCasualHindi = /(?:^|[\s,])(?:सुनो|भाई|यार|दोस्त|अरे|बोलो)(?=$|[\s,.!?।])/u.test(normalized)
+    || /\b(suno|bhai|yaar|dost|arey|abe)\b/i.test(lower);
+  const isNamaste = /(?:नमस्ते|नमस्कार|प्रणाम)/u.test(normalized) || /\b(namaste|namaskar|pranam)\b/i.test(lower);
+  const isHello = /(?:हेलो)/u.test(normalized) || /\bhello\b/i.test(lower);
+  const isHi = /(?:हाय)/u.test(normalized) || /\bhi\b/i.test(lower);
+  const timeGreeting = /\bgood\s+(morning|afternoon|evening)\b/i.exec(lower)?.[1];
+
+  if (locale === 'hi') {
+    if (isCasualHindi) return { text: 'हाँ बताओ, क्या जानना चाहते हो?', locale };
+    if (isNamaste) return { text: 'नमस्ते! आप क्या जानना चाहते हैं?', locale };
+    if (isHello || isHi) return { text: 'हेलो! आप क्या जानना चाहते हैं?', locale };
+    return { text: WAKE_QUESTIONS_BY_LOCALE.hi, locale };
+  }
+
+  if (locale === 'hi-Latn') {
+    if (isCasualHindi) return { text: 'Haan batao, kya jaanna chahte ho?', locale };
+    if (isNamaste) return { text: 'Namaste! Aap kya jaanna chahte hain?', locale };
+    if (isHello || isHi) return { text: 'Hello! Aap kya jaanna chahte hain?', locale };
+    return { text: WAKE_QUESTIONS_BY_LOCALE['hi-Latn'], locale };
+  }
+
+  if (locale === 'en') {
+    if (timeGreeting) {
+      const cap = timeGreeting[0].toUpperCase() + timeGreeting.slice(1).toLowerCase();
+      return { text: `Good ${cap}! What do you want to know?`, locale };
+    }
+    if (isNamaste) return { text: 'Namaste! What do you want to know?', locale };
+    if (isHello) return { text: 'Hello! What do you want to know?', locale };
+    if (isHi) return { text: 'Hi! What do you want to know?', locale };
+    return { text: WAKE_QUESTIONS_BY_LOCALE.en, locale };
+  }
+
+  return { text: WAKE_QUESTIONS_BY_LOCALE[locale] || WAKE_QUESTIONS_BY_LOCALE.en, locale };
 }
 
 export class WakeWordListener {
@@ -187,9 +262,14 @@ export class WakeWordListener {
   private wakeTimer: number | null = null;
   private networkFailures = 0;
   private locale: LocaleCode = 'en';
+  private lastWakeTranscript = '';
 
   public onWake?: (trailingQuery: string) => void;
   public onError?: (reason: 'denied' | 'unsupported' | 'failed') => void;
+
+  public getLastWakeTranscript(): string {
+    return this.lastWakeTranscript;
+  }
 
   public start(locale: LocaleCode): boolean {
     const w = window as unknown as {
@@ -225,9 +305,10 @@ export class WakeWordListener {
       let wakeQuery: string | null = null;
       let interimQuery: string | null = null;
       let previousGreeting = '';
-      const finishWake = (query: string) => {
+      const finishWake = (query: string, spokenTranscript: string) => {
         if (!this.active || this.paused || this.recognition !== rec || wakeQuery !== null) return;
         wakeQuery = query;
+        this.lastWakeTranscript = spokenTranscript;
         if (this.wakeTimer !== null) window.clearTimeout(this.wakeTimer);
         this.wakeTimer = null;
         try { rec.stop(); } catch { rec.onend?.(); }
@@ -239,21 +320,26 @@ export class WakeWordListener {
         // Interim phrases are often revised as the speaker finishes the question.
         while (consumed < results.length && results[consumed].isFinal) {
           const text = results[consumed++][0].transcript.trim();
-          const wake = extractWakeWordCommand(`${previousGreeting} ${text}`);
-          previousGreeting = /^(hey|hi|hello|okay|ok|suno)[,.!?]*$/i.test(text) ? text.replace(/[,.!?]+$/, '') : '';
+          const combined = `${previousGreeting} ${text}`.trim();
+          const wake = extractWakeWordCommand(combined);
+          previousGreeting = /^(?:hey|hi|hello|okay|ok|suno|namaste|namaskar|bhai|yaar|good\s+(?:morning|afternoon|evening)|हे|हेलो|हाय|सुनो|नमस्ते|नमस्कार|प्रणाम|जी|भाई|यार)[,.!?।]*$/i.test(text)
+            ? text.replace(/[,.!?।]+$/, '')
+            : '';
           if (!wake.woke) continue;
-          finishWake([wake.trailingQuery, ...results.slice(consumed).map(r => r[0].transcript)].join(' ').trim());
+          finishWake([wake.trailingQuery, ...results.slice(consumed).map(r => r[0].transcript)].join(' ').trim(), combined);
           return;
         }
         // Some browser recognizers do not finalize a short wake phrase until much later.
         // Wait for a brief pause so a question spoken in the same breath is retained.
         const interim = results.slice(consumed).map(r => r[0].transcript).join(' ');
-        const wake = extractWakeWordCommand(`${previousGreeting} ${interim}`);
+        const combinedInterim = `${previousGreeting} ${interim}`.trim();
+        const wake = extractWakeWordCommand(combinedInterim);
         const nextQuery = wake.woke ? wake.trailingQuery : null;
         if (nextQuery === interimQuery) return;
         interimQuery = nextQuery;
+        if (wake.woke) this.lastWakeTranscript = combinedInterim;
         if (this.wakeTimer !== null) window.clearTimeout(this.wakeTimer);
-        this.wakeTimer = wake.woke ? window.setTimeout(() => finishWake(wake.trailingQuery), 1200) : null;
+        this.wakeTimer = wake.woke ? window.setTimeout(() => finishWake(wake.trailingQuery, combinedInterim), 1200) : null;
       };
 
       rec.onerror = (ev) => {
@@ -359,6 +445,7 @@ export class FlashSpeechController {
   private voiceURI = '';
   private locale: LocaleCode = 'en';
   private localOnly = false;
+  private chimeOnFailure = false;
 
   public onSegmentChange?: (index: number, segment: SpeechSegment | null) => void;
   public onPlaybackComplete?: () => void;
@@ -445,6 +532,7 @@ export class FlashSpeechController {
     voiceURI?: string;
     startIndex?: number;
     localOnly?: boolean;
+    chimeOnFailure?: boolean;
   }): void {
     this.stopSpeaking();
     if (params.segments.length === 0) return;
@@ -454,6 +542,7 @@ export class FlashSpeechController {
     this.rate = params.rate ?? 1;
     this.voiceURI = params.voiceURI ?? '';
     this.localOnly = params.localOnly ?? false;
+    this.chimeOnFailure = params.chimeOnFailure ?? false;
     this.isPausedState = false;
     this.isStoppedState = false;
     this.playFromIndex(params.startIndex ?? 0);
@@ -506,8 +595,16 @@ export class FlashSpeechController {
         this.fallbackTimer = window.setTimeout(() => this.playFromIndex(idx + 1), 260);
         return;
       }
-      if (audioAlreadyTried) this.playbackFailed();
-      else void this.playAudioSegment(segment, idx, false);
+      if (audioAlreadyTried) {
+        if (this.chimeOnFailure) {
+          playWakeChime();
+          this.fallbackTimer = window.setTimeout(() => this.playFromIndex(idx + 1), 260);
+        } else {
+          this.playbackFailed();
+        }
+      } else {
+        void this.playAudioSegment(segment, idx, false);
+      }
     };
 
     if (isSpeechSynthesisSupported()) {
@@ -564,7 +661,7 @@ export class FlashSpeechController {
     const response = await fetch(apiUrl('/api/voice/speak'), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text, language: speechLocaleForSegment(this.locale, text) }),
-      signal: AbortSignal.any([signal, AbortSignal.timeout(24000)]),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(this.chimeOnFailure ? 4000 : 24000)]),
     });
     if (!response.ok) throw new Error('Audio unavailable');
     return response.blob();
@@ -573,6 +670,16 @@ export class FlashSpeechController {
   private async playAudioSegment(segment: SpeechSegment, idx: number, fallbackToBrowser: boolean): Promise<void> {
     const request = new AbortController();
     this.audioRequest = request;
+    const failOrFallback = () => {
+      if (fallbackToBrowser) {
+        this.playNativeSegment(segment, idx, true);
+      } else if (this.chimeOnFailure) {
+        playWakeChime();
+        this.fallbackTimer = window.setTimeout(() => this.playFromIndex(idx + 1), 260);
+      } else {
+        this.playbackFailed();
+      }
+    };
     try {
       if (!['hi', 'hi-Latn', 'en'].includes(speechLocaleForSegment(this.locale, segment.text))) throw new Error('Voice unavailable');
       const ready = this.prefetched;
@@ -593,8 +700,7 @@ export class FlashSpeechController {
       audio.onerror = () => {
         if (this.audio !== audio) return;
         this.clearAudio();
-        if (fallbackToBrowser) this.playNativeSegment(segment, idx, true);
-        else this.playbackFailed();
+        failOrFallback();
       };
       await audio.play();
       if (this.audio !== audio) return;
@@ -607,8 +713,7 @@ export class FlashSpeechController {
     } catch {
       if (!request.signal.aborted) {
         this.clearAudio();
-        if (fallbackToBrowser) this.playNativeSegment(segment, idx, true);
-        else this.playbackFailed();
+        failOrFallback();
       }
     }
   }

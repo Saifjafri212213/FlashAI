@@ -434,4 +434,22 @@ describe('FlashAI Express API flows', () => {
     expect(transcribeRes.status).toBe(503);
     expect(transcribeRes.body.code).toBe('WISPR_API_NOT_CONFIGURED');
   });
+
+  it('replies to wake greetings and conversational check-ins in matching English, Hindi, or Hinglish dialogue', async () => {
+    const enGreeting = await runAgentTurn({ stories: [], message: 'Hello FlashAI', conversationLanguage: 'en' });
+    expect(enGreeting.reply).toBe('Hello! What do you want to know?');
+    expect(enGreeting.responseLanguage).toBe('en');
+
+    const hiGreeting = await runAgentTurn({ stories: [], message: 'नमस्ते फ्लैश', conversationLanguage: 'en' });
+    expect(hiGreeting.reply).toBe('नमस्ते! आप क्या जानना चाहते हैं?');
+    expect(hiGreeting.responseLanguage).toBe('hi');
+
+    const hiCasual = await runAgentTurn({ stories: [], message: 'सुनो फ्लैश', conversationLanguage: 'en' });
+    expect(hiCasual.reply).toBe('हाँ बताओ, क्या जानना चाहते हो?');
+    expect(hiCasual.responseLanguage).toBe('hi');
+
+    const hinglishWellbeing = await runAgentTurn({ stories: [], message: 'kaise ho', conversationLanguage: 'hi-Latn' });
+    expect(hinglishWellbeing.reply).toBe('Main theek hoon! Bataiye, aap kya jaanna chahte hain?');
+    expect(hinglishWellbeing.responseLanguage).toBe('hi-Latn');
+  });
 });

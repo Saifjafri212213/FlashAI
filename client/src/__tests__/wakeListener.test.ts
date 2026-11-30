@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { WakeWordListener } from '../features/voice/speechEngine';
+import { WakeWordListener, buildWakeReply, extractWakeWordCommand } from '../features/voice/speechEngine';
 
 class FakeRecognition {
   static latest: FakeRecognition;
@@ -79,5 +79,27 @@ describe('wake word listening', () => {
     listener.stop();
     vi.advanceTimersByTime(1200);
     expect(wake).not.toHaveBeenCalled();
+  });
+
+  it('tracks the spoken wake transcript and adapts replies to English, Hindi, Hinglish, and dialogue style', () => {
+    const listener = new WakeWordListener();
+    const wake = vi.fn();
+    listener.onWake = wake;
+    listener.start('en');
+    FakeRecognition.latest.result('नमस्ते फ्लैश', true);
+    expect(wake).toHaveBeenCalledWith('');
+    expect(listener.getLastWakeTranscript()).toBe('नमस्ते फ्लैश');
+
+    expect(extractWakeWordCommand('हे फ्लैश')).toEqual({ woke: true, trailingQuery: '' });
+    expect(extractWakeWordCommand('सुनो फ्लैश आज की खबर')).toEqual({ woke: true, trailingQuery: 'आज की खबर' });
+
+    expect(buildWakeReply('Hey Flash', 'en')).toEqual({ text: 'What do you want to know?', locale: 'en' });
+    expect(buildWakeReply('Hello FlashAI', 'en')).toEqual({ text: 'Hello! What do you want to know?', locale: 'en' });
+    expect(buildWakeReply('Hey Flash', 'hi')).toEqual({ text: 'आप क्या जानना चाहते हैं?', locale: 'hi' });
+    expect(buildWakeReply('हे फ्लैश', 'en')).toEqual({ text: 'आप क्या जानना चाहते हैं?', locale: 'hi' });
+    expect(buildWakeReply('नमस्ते फ्लैश', 'en')).toEqual({ text: 'नमस्ते! आप क्या जानना चाहते हैं?', locale: 'hi' });
+    expect(buildWakeReply('सुनो फ्लैश', 'en')).toEqual({ text: 'हाँ बताओ, क्या जानना चाहते हो?', locale: 'hi' });
+    expect(buildWakeReply('Suno Flash', 'en')).toEqual({ text: 'Haan batao, kya jaanna chahte ho?', locale: 'hi-Latn' });
+    expect(buildWakeReply('Hey FlashAI', 'hi-Latn')).toEqual({ text: 'Aap kya jaanna chahte hain?', locale: 'hi-Latn' });
   });
 });

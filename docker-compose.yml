@@ -1,0 +1,21 @@
+services:
+  flashai:
+    build: .
+    ports:
+      - "4000:4000"
+    environment:
+      NODE_ENV: production
+      PORT: "4000"
+      CLIENT_URL: http://localhost:4000
+      CORS_ORIGIN: http://localhost:4000
+      NEWS_PROVIDER: ${NEWS_PROVIDER:-auto}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GNEWS_API_KEY: ${GNEWS_API_KEY:-}
+      NEWSAPI_KEY: ${NEWSAPI_KEY:-}
+      MONGODB_URI: ${MONGODB_URI:-}
+    volumes:
+      - flashai_data:/app/server/dist/server/.data
+    restart: unless-stopped
+
+volumes:
+  flashai_data:

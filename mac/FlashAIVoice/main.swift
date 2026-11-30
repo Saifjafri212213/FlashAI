@@ -23,6 +23,7 @@ final class Assistant: NSObject, NSApplicationDelegate, AVSpeechSynthesizerDeleg
     private var rotation: Timer?
     private var generation = 0
     private var heardWake = false
+    private var lastWakeText = ""
     private var pending = ""
     private var failures = 0
     private var conversation = AgentConversation()
@@ -282,9 +283,9 @@ final class Assistant: NSObject, NSApplicationDelegate, AVSpeechSynthesizerDeleg
                 if let result {
                     self.failures = 0
                     let text = result.bestTranscription.formattedString
-                    let candidate = forQuestion ? (WakePhrase.question(in: text, atStart: true) ?? text) : WakePhrase.question(in: text)
-                    if let candidate {
-                        let devanagari = candidate.unicodeScalars.contains { (0x0900...0x097F).contains($0.value) }
+                    let hasCandidate = (forQuestion ? (WakePhrase.question(in: text, atStart: true) ?? text) : WakePhrase.question(in: text)) != nil
+                    if hasCandidate {
+                        let devanagari = text.unicodeScalars.contains { (0x0900...0x097F).contains($0.value) }
                         if devanagari && locale == "hi" { self.activeRecognitionLocale = "hi" }
                         if self.activeRecognitionLocale == nil { self.activeRecognitionLocale = locale }
                         if self.activeRecognitionLocale == locale {
@@ -340,9 +341,12 @@ final class Assistant: NSObject, NSApplicationDelegate, AVSpeechSynthesizerDeleg
             return
         }
         heardWake = suffix != nil
-        if heardWake && mode == .standby {
+        let wakeUpdated = heardWake && lastWakeText != text
+        if heardWake { lastWakeText = text }
+        if heardWake && (mode == .standby || (mode == .question && pending.isEmpty && wakeUpdated)) {
             set(.question, "Listening for your question…")
-            panel.begin(hindi: hindiMode || activeRecognitionLocale == "hi")
+            let reply = WakePhrase.reply(for: text, hindiMode: hindiMode, activeLocale: activeRecognitionLocale)
+            panel.begin(hindi: reply.language == "hi", prompt: reply.text)
         }
         let question = wakeOnly ? "" : suffix ?? text.trimmingCharacters(in: .whitespacesAndNewlines)
         if question.isEmpty {
@@ -372,11 +376,12 @@ final class Assistant: NSObject, NSApplicationDelegate, AVSpeechSynthesizerDeleg
     }
 
     private func acknowledgeWake() {
-        let hindi = hindiMode || activeRecognitionLocale == "hi"
+        let reply = WakePhrase.reply(for: lastWakeText, hindiMode: hindiMode, activeLocale: activeRecognitionLocale)
         returnToStandbyAfterReply = false
         closeMic()
         diagnostic.title = "Last wake phrase: heard"
-        speak(hindi ? "हाँ, पूछिए।" : "Yes, I'm listening.", language: hindi ? "hi" : "en", isWakeReply: true)
+        panel.begin(hindi: reply.language == "hi", prompt: reply.text)
+        speak(reply.text, language: reply.language, isWakeReply: true)
     }
 
     private func submit() {

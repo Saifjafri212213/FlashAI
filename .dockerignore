@@ -1,0 +1,14 @@
+node_modules
+**/node_modules
+**/dist
+mac
+.git
+.env
+.env.*
+!.env.example
+.DS_Store
+*.tsbuildinfo
+.vercel
+server/.data
+pitch_deck.pdf
+pitch_deck.py

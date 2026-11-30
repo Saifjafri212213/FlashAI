@@ -10,7 +10,7 @@ enum SpokenLanguage {
 
 enum WakePhrase {
     static let expression = try! NSRegularExpression(
-        pattern: #"(?:^|[\s,])(?:(?:(?:hey|hi|hello|okay|ok|हे|हेलो|हाय)[\s,]+)?(?:flash\s*(?:a\s*\.?\s*i|eye)|फ़?्ल[ैे]श(?:\s*(?:ए\s*आई|एआइ|एआई))?)|(?:hey|hi|hello|okay|ok|हे)[\s,]+flash)(?=$|[\s,.!?।:])"#,
+        pattern: #"(?:^|[\s,])(?:(?:(?:hey|hi|hello|okay|ok|suno|namaste|namaskar|bhai|yaar|good\s+(?:morning|afternoon|evening)|हे|हेलो|हाय|सुनो|नमस्ते|नमस्कार|प्रणाम|जी|भाई|यार)[\s,]+)?(?:flash\s*(?:a\s*\.?\s*i|eye)|फ़?्ल[ैे]श(?:\s*(?:ए\s*आई|एआइ|एआई))?)|(?:hey|hi|hello|okay|ok|suno|namaste|namaskar|bhai|yaar|good\s+(?:morning|afternoon|evening)|हे|हेलो|हाय|सुनो|नमस्ते|नमस्कार|प्रणाम|जी|भाई|यार)[\s,]+flash)(?=$|[\s,.!?।:])"#,
         options: .caseInsensitive)
 
     // nil means ordinary background speech; an empty string means the name alone.
@@ -20,6 +20,35 @@ enum WakePhrase {
         guard let wake = expression.firstMatch(in: transcript, options: options, range: range),
               let end = Range(wake.range, in: transcript)?.upperBound else { return nil }
         return String(transcript[end...]).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+    }
+
+    static func reply(for transcript: String, hindiMode: Bool, activeLocale: String?) -> (text: String, language: String) {
+        let lower = transcript.lowercased()
+        let hasDevanagari = transcript.unicodeScalars.contains { (0x0900...0x097F).contains($0.value) }
+        let words = Set(lower.split { !$0.isLetter }.map(String.init))
+        let hasHinglishWake = !words.isDisjoint(with: ["suno", "namaste", "namaskar", "pranam", "bhai", "yaar", "dost"])
+        let useHindi = hindiMode || activeLocale == "hi" || hasDevanagari || SpokenLanguage.isHindi(transcript) || hasHinglishWake
+
+        let isCasual = !words.isDisjoint(with: ["suno", "bhai", "yaar", "dost", "arey"])
+            || ["सुनो", "भाई", "यार", "दोस्त", "अरे", "बोलो"].contains { transcript.contains($0) }
+        let isNamaste = !words.isDisjoint(with: ["namaste", "namaskar", "pranam"])
+            || ["नमस्ते", "नमस्कार", "प्रणाम"].contains { transcript.contains($0) }
+        let isHello = words.contains("hello") || transcript.contains("हेलो")
+        let isHi = words.contains("hi") || transcript.contains("हाय")
+
+        if useHindi {
+            if isCasual { return ("हाँ बताओ, क्या जानना चाहते हो?", "hi") }
+            if isNamaste { return ("नमस्ते! आप क्या जानना चाहते हैं?", "hi") }
+            if isHello || isHi { return ("हेलो! आप क्या जानना चाहते हैं?", "hi") }
+            return ("आप क्या जानना चाहते हैं?", "hi")
+        }
+
+        if lower.contains("good morning") { return ("Good morning! What do you want to know?", "en") }
+        if lower.contains("good afternoon") { return ("Good afternoon! What do you want to know?", "en") }
+        if lower.contains("good evening") { return ("Good evening! What do you want to know?", "en") }
+        if isHello { return ("Hello! What do you want to know?", "en") }
+        if isHi { return ("Hi! What do you want to know?", "en") }
+        return ("What do you want to know?", "en")
     }
 }
 

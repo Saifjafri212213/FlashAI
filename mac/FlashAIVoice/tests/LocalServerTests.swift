@@ -63,8 +63,15 @@ struct LocalServerTests {
         precondition(starts.split(separator: "\n").count == 1)
         precondition(SpokenLanguage.isHindi("Aaj Parman Bilga Kya hua"))
         precondition(!SpokenLanguage.isHindi("What happened in parliament today?"))
+        precondition(WakePhrase.question(in: "हे फ्लैश") == "")
+        precondition(WakePhrase.reply(for: "Hey Flash", hindiMode: false, activeLocale: "en") == ("What do you want to know?", "en"))
+        precondition(WakePhrase.reply(for: "Hello FlashAI", hindiMode: false, activeLocale: "en") == ("Hello! What do you want to know?", "en"))
+        precondition(WakePhrase.reply(for: "Hey Flash", hindiMode: true, activeLocale: "en") == ("आप क्या जानना चाहते हैं?", "hi"))
+        precondition(WakePhrase.reply(for: "हे फ्लैश", hindiMode: false, activeLocale: "hi") == ("आप क्या जानना चाहते हैं?", "hi"))
+        precondition(WakePhrase.reply(for: "नमस्ते फ्लैश", hindiMode: false, activeLocale: "hi") == ("नमस्ते! आप क्या जानना चाहते हैं?", "hi"))
+        precondition(WakePhrase.reply(for: "सुनो फ्लैश", hindiMode: false, activeLocale: "hi") == ("हाँ बताओ, क्या जानना चाहते हो?", "hi"))
         let request = try AgentConversation().request("test")
         precondition(request.url?.host == "127.0.0.1")
-        print("Passed: existing server, port conflict, one startup for concurrent questions, Hindi detection, local request address.")
+        print("Passed: existing server, port conflict, one startup for concurrent questions, Hindi detection, wake dialogue replies, local request address.")
     }
 }

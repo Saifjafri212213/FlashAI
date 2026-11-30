@@ -20,6 +20,7 @@ import {
 import {
   FlashSpeechController,
   WakeWordListener,
+  buildWakeReply,
   getInstalledVoicesForLocale,
   hasVoicesForLocale,
   isSpeechRecognitionSupported,
@@ -165,10 +166,12 @@ export const VoiceProvider: React.FC<{
   const sessionOpen = useRef(false);
   const sessionVersion = useRef(0);
   const listenAgain = useRef<() => void>(() => {});
+  const questionLocaleRef = useRef<LocaleCode | null>(null);
   const requestInFlight = useRef(false);
   const endConversation = useCallback(() => {
     if (!sessionOpen.current) return;
     sessionOpen.current = false;
+    questionLocaleRef.current = null;
     sessionVersion.current++;
     setConversationOpen(false);
     speechCtrl.current?.stopListening();
@@ -223,16 +226,31 @@ export const VoiceProvider: React.FC<{
       setWakeState('woken');
       setHudOpen(true);
       if (trailingQuery.trim()) {
+        questionLocaleRef.current = null;
         playWakeChime();
         void sendMessageRef.current?.(trailingQuery.trim(), { conciseMode: true, openHud: true });
       } else {
         const { language, rate, voiceURI } = currentSettings.current;
-        const greetingLanguage = language === 'hi' || language === 'hi-Latn' ? language : 'en';
-        const greeting = language === 'hi' ? 'हाँ, मैं सुन रही हूँ।'
-          : language === 'hi-Latn' ? 'Haan, main sun rahi hoon.' : "Yes, I'm listening.";
+        const wakeReply = buildWakeReply(wl.getLastWakeTranscript(), language);
+        questionLocaleRef.current = wakeReply.locale;
         setPlaybackMode('agent');
+        setTurns((prev) => [
+          ...prev,
+          {
+            id: `wake-${Date.now()}`,
+            role: 'assistant',
+            text: wakeReply.text,
+            language: wakeReply.locale,
+          },
+        ]);
         // Playback completion starts the question microphone, avoiding feedback from our own greeting.
-        ctrl.speakSegments({ segments: [{ text: greeting }], locale: greetingLanguage, rate, voiceURI, localOnly: true });
+        ctrl.speakSegments({
+          segments: [{ text: wakeReply.text }],
+          locale: wakeReply.locale,
+          rate,
+          voiceURI,
+          chimeOnFailure: true,
+        });
       }
     };
     wl.onError = (reason) => {
@@ -527,11 +545,12 @@ export const VoiceProvider: React.FC<{
     let submitted = false;
     wakeListener.current?.pause();
     speechCtrl.current?.startListening({
-      locale: currentSettings.current.language,
+      locale: questionLocaleRef.current ?? currentSettings.current.language,
       onTranscript: (transcript, isFinal) => {
         setInputText(transcript);
         if (isFinal && transcript.trim()) {
           submitted = true;
+          questionLocaleRef.current = null;
           void sendMessageRef.current?.(transcript.trim(), { conciseMode: hudOpen });
         }
       },
@@ -546,6 +565,7 @@ export const VoiceProvider: React.FC<{
   const toggleMicCapture = useCallback(async () => {
     if (sessionOpen.current) { endConversation(); return; }
     if (requestInFlight.current) return;
+    questionLocaleRef.current = null;
     setMicBlockedReason(null);
     if (!isSpeechRecognitionSupported()) {
       setMicBlockedReason(t('agentMicUnavailable'));
