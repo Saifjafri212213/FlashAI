@@ -242,7 +242,7 @@ export const VoiceAgentView: React.FC<VoiceAgentViewProps> = ({
               {/Mac/i.test(navigator.platform) && ['localhost', '127.0.0.1'].includes(location.hostname) && (
                 <a href={`flashai-voice://listen${languageState.conversationLanguage === 'hi' ? '?language=hi-IN' : languageState.conversationLanguage === 'en' ? '?language=en-IN' : ''}`} onClick={() => { if (wakeStandbyEnabled) void toggleWakeStandby(); }}
                   className="rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-xs font-semibold">
-                  {languageState.interfaceLanguage === 'hi' ? 'Mac पर बैकग्राउंड में सुनें' : 'Listen in background on Mac'}
+                  {languageState.interfaceLanguage === 'hi' ? 'Mac सहायक खोलें' : 'Open Mac assistant'}
                 </a>
               )}
 
@@ -281,8 +281,26 @@ export const VoiceAgentView: React.FC<VoiceAgentViewProps> = ({
             </div>
 
             <p className="mt-2.5 text-center text-[11px] text-[var(--text-muted)]">
-              Browser standby requires this tab to stay open. On Mac, build and open FlashAI Voice to listen while using other apps.
+              {languageState.interfaceLanguage === 'hi'
+                ? 'ब्राउज़र में सुनने के लिए यह टैब खुला रखें और माइक्रोफ़ोन की अनुमति दें।'
+                : 'To listen in the browser, keep this tab open and allow microphone access.'}
             </p>
+
+            <details className="mt-3 w-full max-w-lg rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-xs text-[var(--text-secondary)]">
+              <summary className="cursor-pointer font-semibold text-[var(--text-primary)]">
+                {languageState.interfaceLanguage === 'hi' ? 'Mac मेनू बार में FlashAI कैसे इस्तेमाल करें' : 'Use FlashAI in the Mac menu bar'}
+              </summary>
+              <p className="mt-2">
+                {languageState.interfaceLanguage === 'hi'
+                  ? 'मेनू बार में बैकग्राउंड सहायक के लिए अलग Mac ऐप चाहिए। वेबसाइट अपने आप ऐप इंस्टॉल नहीं कर सकती या माइक्रोफ़ोन चालू नहीं कर सकती।'
+                  : 'The menu-bar assistant requires a separate Mac app. A website cannot install it or turn on your microphone automatically.'}
+              </p>
+              <p className="mt-2">
+                {languageState.interfaceLanguage === 'hi'
+                  ? 'अभी यह ऐप केवल स्थानीय डेवलपमेंट के लिए उपलब्ध है; वेबसाइट पर आने वाले लोगों के लिए इंस्टॉलर अभी उपलब्ध नहीं है।'
+                  : 'The app currently requires a local development setup; an installer for website visitors is not available yet.'}
+              </p>
+            </details>
 
             {/Mac/i.test(navigator.platform) && ['localhost', '127.0.0.1'].includes(location.hostname) && (
               <p className="mt-2 text-center text-[11px] text-[var(--text-muted)]">
