@@ -154,7 +154,7 @@ async function lookup(query: string): Promise<SearchAnswer> {
     const exact = normalized(hit.title) === normalized(subject);
     const score = (exact ? 10 : 0) + (normalized(hit.title).includes(normalized(query)) ? 5 : 0) + coverage * 2 + words.filter(w => title.has(w)).length + (hit.kind === 'reference' ? 1 : 0);
     return { hit, order, coverage, score };
-  }).filter(r => (fresh && !words.length) || r.coverage >= Math.max(1, Math.ceil(words.length * 0.55)))
+  }).filter(r => ((fresh || !!year) && !words.length && r.hit.kind === 'news') || r.coverage >= Math.max(1, Math.ceil(words.length * 0.55)))
     .sort((a, b) => b.score - a.score || a.order - b.order);
   const hits: SearchHit[] = [];
   const excerpts: string[] = [];

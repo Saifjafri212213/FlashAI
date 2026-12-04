@@ -607,10 +607,14 @@ export async function queryStories(params: {
     regionMode
   );
   let filtered = params.source === 'demo' ? sortDemoStoriesByRegion(regionMode) : [...stories];
+  const archiveMatchIds = new Set<string>();
   if (provider !== 'demo' && params.source !== 'demo' && params.q?.trim()) {
     const archived = await newsArchive.search({ q: params.q, limit: 100 }).catch(() => []);
     const merged = new Map(filtered.map(story => [story.id, story]));
-    for (const story of archived) if (!merged.has(story.id)) merged.set(story.id, story);
+    for (const story of archived) {
+      archiveMatchIds.add(story.id);
+      if (!merged.has(story.id)) merged.set(story.id, story);
+    }
     filtered = [...merged.values()];
   }
 
@@ -672,7 +676,7 @@ export async function queryStories(params: {
       ]
         .join(' ')
         .toLowerCase();
-      return haystack.includes(q);
+      return archiveMatchIds.has(s.id) || haystack.includes(q);
     });
   }
 

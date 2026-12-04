@@ -1,3 +1,4 @@
+import { historicalYear } from './newsArchive.js';
 import { measureProvider } from './providerLatency.js';
 import { GoogleGenAI } from '@google/genai';
 import { getLocaleDefinition, LOCALE_MAP } from '../../../shared/locales.js';
@@ -1310,6 +1311,8 @@ export async function runAgentTurn(params: {
       actions: [], mode: 'search', searchTopic: result.topic,
       searchUrl: result.hits.length ? undefined : 'https://www.bing.com/search?q=' + encodeURIComponent(english) };
   }
+  // Explicit historical questions must not be answered using an unrelated current headline.
+  if (!lockSelectedStory && historicalYear(message) && /\b(?:news|report|story|happened|history|khabar|hua|what|when)\b|खबर|समाचार|हुआ|इतिहास/i.test(message)) return answerFromSearch(message);
   if (!index.length) return answerFromSearch(message);
   // A headline is content, even if its words resemble a save, reset, or briefing command.
   const spokenTitle = message.toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
