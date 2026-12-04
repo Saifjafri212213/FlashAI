@@ -1,3 +1,4 @@
+import { newsArchive } from './newsArchive.js';
 import { createHash } from 'node:crypto';
 import { FICTIONAL_NEWSROOM_STORIES } from '../data/newsroomDataset.js';
 import { env } from '../config/env.js';
@@ -437,6 +438,7 @@ function refreshRegionCache(regionMode: RegionMode): Promise<void> {
             expiresAt: now + 3 * 60 * 1000,
             staleUntil: now + 20 * 60 * 1000,
           };
+          await newsArchive.save(live.stories).catch(error => console.warn('[News archive] Save failed:', error));
         }
       } finally {
         delete inFlightRefresh[regionMode];
@@ -535,12 +537,17 @@ async function loadPublisherResults(query: string): Promise<NewsStory[]> {
     archiveStories.set(story.id, story);
     if (archiveStories.size > 500) archiveStories.delete(archiveStories.keys().next().value!);
   }
+  await newsArchive.save(stories).catch(error => console.warn('[News archive] Save failed:', error));
   return stories;
 }
 
 export async function getStoryById(id: string): Promise<NewsStory | undefined> {
   const archived = archiveStories.get(id);
   if (archived) return archived;
+  if (getActiveNewsProvider() !== 'demo') {
+    const saved = await newsArchive.get(id).catch(() => undefined);
+    if (saved) return saved;
+  }
   if (id.startsWith('story-')) return FICTIONAL_NEWSROOM_STORIES.find(s => s.id === id);
   const indiaRes = await getAllStories(false, 'india');
   const foundIndia = indiaRes.stories.find((s) => s.id === id);
@@ -600,6 +607,12 @@ export async function queryStories(params: {
     regionMode
   );
   let filtered = params.source === 'demo' ? sortDemoStoriesByRegion(regionMode) : [...stories];
+  if (provider !== 'demo' && params.source !== 'demo' && params.q?.trim()) {
+    const archived = await newsArchive.search({ q: params.q, limit: 100 }).catch(() => []);
+    const merged = new Map(filtered.map(story => [story.id, story]));
+    for (const story of archived) if (!merged.has(story.id)) merged.set(story.id, story);
+    filtered = [...merged.values()];
+  }
 
   if (params.source === 'wire') {
     filtered = filtered.filter((s) => !s.isDemoData);

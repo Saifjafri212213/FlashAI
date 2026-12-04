@@ -1,3 +1,4 @@
+import { newsArchive } from '../services/newsArchive.js';
 import { Router } from 'express';
 import { NEWS_CATEGORIES } from '../../../shared/types.js';
 import { getPreferences } from '../db/store.js';
@@ -90,6 +91,26 @@ newsRouter.get('/search', async (req, res, next) => {
   } catch (err) {
     next(err);
   }
+});
+
+newsRouter.get('/archive', async (req, res, next) => {
+  try {
+    const date = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value ? value : undefined;
+    const from = date(req.query.from);
+    const to = date(req.query.to);
+    if ((req.query.from !== undefined && !from) || (req.query.to !== undefined && !to) || (from && to && from > to)) {
+      res.status(400).json({ error: 'Use valid from/to dates in YYYY-MM-DD order.' });
+      return;
+    }
+    const limit = typeof req.query.limit === 'string' ? Number(req.query.limit) : 30;
+    const stories = await newsArchive.search({
+      q: typeof req.query.q === 'string' ? req.query.q.slice(0, 300) : undefined,
+      from, to,
+      category: typeof req.query.category === 'string' ? req.query.category : undefined,
+      limit: Number.isInteger(limit) ? limit : 30,
+    });
+    res.json({ count: stories.length, totalArchived: await newsArchive.count(), stories });
+  } catch (err) { next(err); }
 });
 
 newsRouter.get('/map', async (req, res, next) => {

@@ -1,3 +1,5 @@
+import { newsArchive, historicalYear } from './newsArchive.js';
+import { searchPublisherArchive } from './newsService.js';
 import { env } from '../config/env.js';
 import { createHash } from 'node:crypto';
 import { decodeHtmlEntities, fetchPublisherPosts } from './wireNewsService.js';
@@ -115,7 +117,8 @@ export function isFreshSearch(query: string) {
 }
 
 async function lookup(query: string): Promise<SearchAnswer> {
-  const fresh = isFreshSearch(query);
+  const year = historicalYear(query);
+  const fresh = !year && isFreshSearch(query);
   const subject = subjectOf(query);
   async function publisherResults(): Promise<SearchHit[]> {
     const posts = await fetchPublisherPosts(subject);
@@ -123,10 +126,26 @@ async function lookup(query: string): Promise<SearchAnswer> {
       .map(p => ({ title: p.title, url: p.url, text: p.description, kind: 'news',
         publisher: p.source.name, date: p.publishedAt.slice(0, 10) }));
   }
-  const sources = fresh ? [webResults(subject, true), publisherResults()] : [reference(subject), webResults(query, false)];
+  async function archivedResults(): Promise<SearchHit[]> {
+    if (env.newsProvider === 'demo') return [];
+    const from = year ? year + '-01-01' : fresh ? new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10) : undefined;
+    const to = year ? year + '-12-31' : new Date().toISOString().slice(0, 10);
+    const saved = await newsArchive.search({ q: subject, from, to, limit: 20 });
+    return saved.map(story => ({ title: story.headline, text: story.summary, url: story.url,
+      publisher: story.publisher, kind: 'news', date: story.publishedAt.slice(0, 10) }));
+  }
+  async function historicalPublisherResults(): Promise<SearchHit[]> {
+    if (env.newsProvider === 'demo') return [];
+    const stories = await searchPublisherArchive(subject);
+    return stories.filter(story => !year || story.publishedAt.startsWith(year + '-'))
+      .map(story => ({ title: story.headline, text: story.summary, url: story.url,
+        publisher: story.publisher, kind: 'news', date: story.publishedAt.slice(0, 10) }));
+  }
+  const sources = fresh ? [webResults(subject, true), publisherResults(), archivedResults()] :
+    [reference(subject), webResults(query, false), archivedResults(), historicalPublisherResults()];
   if (env.braveSearchApiKey) sources.unshift(braveResults(fresh ? subject : query, fresh));
   const responses = await Promise.allSettled(sources);
-  const words = tokens(subject);
+  const words = tokens(subject).filter(word => !year || word !== year);
   const normalized = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const ranked = responses.flatMap(r => r.status === 'fulfilled' ? r.value : []).map((hit, order) => {
     const title = new Set(tokens(hit.title));
