@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { fetchApiLatency, type ApiLatencyMetrics } from '../../shared/api';
 import { browserLatencySnapshot } from '../../shared/latency';
 
@@ -8,6 +8,7 @@ export function ApiPerformance() {
   const [metrics, setMetrics] = useState<ApiLatencyMetrics | null>(null);
   const [browser, setBrowser] = useState(browserLatencySnapshot);
   const [error, setError] = useState(false);
+  const [history, setHistory] = useState<number[]>([]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -15,7 +16,12 @@ export function ApiPerformance() {
     async function refresh() {
       try {
         const next = await fetchApiLatency(AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]));
-        if (!controller.signal.aborted) { setMetrics(next); setError(false); }
+        if (!controller.signal.aborted) {
+          setMetrics(next);
+          setError(false);
+          const average = next.latencyMs.average;
+          if (average !== null) setHistory(previous => [...previous, average].slice(-24));
+        }
       } catch {
         if (!controller.signal.aborted) setError(true);
       } finally {
@@ -41,6 +47,8 @@ export function ApiPerformance() {
     ['Gemini average', ms(metrics?.providers?.gemini?.averageMs)],
     ['Wispr transcription average', ms(metrics?.providers?.wispr?.averageMs)],
   ];
+  const peak = Math.max(1, ...history);
+  const points = history.map((value, index) => `${8 + index * 304 / Math.max(1, history.length - 1)},${88 - value / peak * 76}`).join(' ');
   return (
     <section aria-label="API performance" className="space-y-3 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
       <h2 className="text-lg font-bold">API performance</h2>
@@ -55,6 +63,15 @@ export function ApiPerformance() {
           </div>
         ))}
       </dl>
+      {history.length > 1 && (
+        <figure className="rounded-xl border border-[var(--border-subtle)] p-3">
+          <figcaption className="text-xs font-semibold">Server average latency trend · last {history.length} polls · peak {Math.round(peak)} ms</figcaption>
+          <svg viewBox="0 0 320 96" className="h-28 w-full text-[var(--accent)]" role="img" aria-label="Recent server average response time trend">
+            <path d="M8 88 H312" stroke="currentColor" opacity="0.25" />
+            <polyline points={points} stroke="currentColor" strokeWidth="2" fill="none" strokeLinejoin="round" />
+          </svg>
+        </figure>
+      )}
       <p className="text-xs text-[var(--text-secondary)]">Server and provider data reset on restart; browser data resets on reload. — means no measurements yet. Browser timing includes network and parsing; speech timing is per segment, not full microphone-to-answer latency.</p>
     </section>
   );

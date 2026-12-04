@@ -30,22 +30,22 @@ function getDeviceUserId(): string {
 async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   const started = performance.now();
   try {
-  const res = await fetch(apiUrl(path), {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      'x-flashai-user': getDeviceUserId(),
-      ...(options.headers || {}),
-    },
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const err = new Error((data && (data.reason || data.error)) || `HTTP ${res.status}`);
-    (err as Error & { payload?: unknown; status?: number }).payload = data;
-    (err as Error & { payload?: unknown; status?: number }).status = res.status;
-    throw err;
-  }
-  return data as T;
+    const res = await fetch(apiUrl(path), {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        'x-flashai-user': getDeviceUserId(),
+        ...(options.headers || {}),
+      },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error((data && (data.reason || data.error)) || `HTTP ${res.status}`);
+      (err as Error & { payload?: unknown; status?: number }).payload = data;
+      (err as Error & { payload?: unknown; status?: number }).status = res.status;
+      throw err;
+    }
+    return data as T;
   } finally {
     if (path !== '/api/metrics/latency') recordLatency('api', started);
   }
@@ -239,34 +239,38 @@ export async function sendAgentChat(params: {
   conciseMode?: boolean;
   history?: Array<{ role: 'user' | 'assistant'; text: string; storyId?: string; citationIds?: string[]; searchTopic?: string }>;
 }, onLead?: (text: string, language: LocaleCode) => void): Promise<AgentChatResponse> {
-  if (!onLead) return apiRequest('/api/agent/chat', { method: 'POST', body: JSON.stringify(params) });
   const started = performance.now();
+  if (!onLead) {
+    const reply = await apiRequest<AgentChatResponse>('/api/agent/chat', { method: 'POST', body: JSON.stringify(params) });
+    recordLatency('agent-first-reply', started);
+    return reply;
+  }
   let firstReply = false;
   const markFirstReply = () => { if (!firstReply) { firstReply = true; recordLatency('agent-first-reply', started); } };
   try {
-  const response = await fetch(apiUrl('/api/agent/chat'), {
-    method: 'POST', body: JSON.stringify(params),
-    headers: { Accept: 'application/x-ndjson', 'Content-Type': 'application/json', 'x-flashai-user': getDeviceUserId() },
-  });
-  if (!response.ok || !response.body) throw new Error('Agent reply unavailable');
-  if (!response.headers.get('Content-Type')?.includes('application/x-ndjson')) { const reply = await response.json(); markFirstReply(); return reply; }
-  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-  let pending = '';
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) throw new Error('Incomplete agent reply');
-      const lines = (pending + value).split('\n');
-      pending = lines.pop() || '';
-      for (const line of lines) {
-        const event = JSON.parse(line);
-        if (event.type === 'lead') { markFirstReply(); onLead(event.text, event.language); }
-        if (event.type === 'reply') { markFirstReply(); return event.response; }
+    const response = await fetch(apiUrl('/api/agent/chat'), {
+      method: 'POST', body: JSON.stringify(params),
+      headers: { Accept: 'application/x-ndjson', 'Content-Type': 'application/json', 'x-flashai-user': getDeviceUserId() },
+    });
+    if (!response.ok || !response.body) throw new Error('Agent reply unavailable');
+    if (!response.headers.get('Content-Type')?.includes('application/x-ndjson')) { const reply = await response.json(); markFirstReply(); return reply; }
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let pending = '';
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) throw new Error('Incomplete agent reply');
+        const lines = (pending + value).split('\n');
+        pending = lines.pop() || '';
+        for (const line of lines) {
+          const event = JSON.parse(line);
+          if (event.type === 'lead') { markFirstReply(); onLead(event.text, event.language); }
+          if (event.type === 'reply') { markFirstReply(); return event.response; }
+        }
       }
+    } finally {
+      reader.releaseLock();
     }
-  } finally {
-    reader.releaseLock();
-  }
   } finally { recordLatency('api', started); }
 }
 
