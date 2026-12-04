@@ -83,3 +83,12 @@ You can also open the companion from the AI Agent page after building and openin
 
 - Provider keys (`GEMINI_API_KEY`, `GNEWS_API_KEY`, `NEWSAPI_KEY`) stay strictly on the Express backend.
 - Requests are validated with `zod`, protected with `helmet`, CORS allowlisting, and `express-rate-limit`.
+
+## API performance monitoring
+
+`GET /api/metrics/latency` returns aggregate server-side response durations in milliseconds (average, p50, p95 and maximum), completed request count, client/server error counts and error rate. The latency and error statistics cover the most recent 200 completed API requests in this server process. The metrics endpoint itself is excluded. Statistics reset on restart, and empty samples return null for latency and error rate. These measurements include server-side processing but not client network latency, speech playback or provider-specific timing.
+
+```bash
+curl http://localhost:4000/api/health
+curl http://localhost:4000/api/metrics/latency
+```
