@@ -318,12 +318,11 @@ function matchBestStory(
       continue;
     }
     const corpus = `${story.headline} ${story.summary} ${story.category} ${story.publisher} ${story.tags.join(' ')} ${story.location.city} ${story.location.country}`.toLowerCase();
-    let score = 0;
-    for (const w of queryWords) {
-      if (corpus.includes(w)) {
-        score += w.length >= 4 || HIGH_SIGNAL_SHORT_TOKENS.has(w) ? 3 : 1;
-      }
-    }
+    const corpusWords = new Set(corpus.match(/[\p{L}\p{M}\p{N}]+/gu) || []);
+    const matchingWords = [...new Set(queryWords)].filter(word => corpusWords.has(word));
+    let score = matchingWords.reduce((sum, word) => sum + (word.length >= 4 || HIGH_SIGNAL_SHORT_TOKENS.has(word) ? 3 : 1), 0);
+    // A partial keyword match must not turn an unrelated general question into a news answer.
+    if (matchingWords.length < Math.min(2, new Set(queryWords).size)) score = 0;
     if (q.includes('ai regulation') || q.includes('safety accord') || q.includes('watermark')) {
       if (story.id === 'story-ai-regulation') score += 20;
     }
@@ -1449,7 +1448,7 @@ export async function runAgentTurn(params: {
     /क्या आप इसी खबर के बारे में पूछ रहे हैं|Is that the story you mean/i.test(lastAssistant.text) &&
     /^(?:yes|yeah|yes please|haan|han|ha|जी|हाँ|हां|जी हाँ|जी हां)[.!?। ]*$/i.test(message.trim());
   const refersToSelected = !!selectedStoryId && /\b(?:this|that)\s+(?:news|story|article|report)\b|(?:इस|उस|यह|ये)\s*(?:खबर|ख़बर|समाचार|रिपोर्ट|लेख)/i.test(message);
-  const followup = confirmedSuggestion || refersToSelected || (!!selectedStoryId && /^(?:(?:and |aur |तो |और )?(?:why|how so|what happened next|when was (?:it|that)|where was (?:it|that)|who said (?:it|that)|why is that|tell me more|kyun|kyon|phir kya hua|kab hua|kaise hua|aur batao|क्यों|फिर क्या हुआ|कब हुआ|किसने कहा|और बताओ))[?.!। ]*$/i.test(message.trim()));
+  const followup = confirmedSuggestion || refersToSelected || (!!selectedStoryId && /^(?:(?:and |aur |तो |और )?(?:what (?:is|remains) (?:still )?(?:uncertain|unknown|unconfirmed)|what (?:do we|don't we) (?:still )?know|why|how so|what happened next|when was (?:it|that)|where was (?:it|that)|who said (?:it|that)|why is that|tell me more|kyun|kyon|phir kya hua|kab hua|kaise hua|aur batao|क्यों|फिर क्या हुआ|कब हुआ|किसने कहा|और बताओ))[?.!। ]*$/i.test(message.trim()));
   let matchedStory = matchBestStory(message, stories, selectedStoryId, lockSelectedStory || followup);
   let searchMessage = message;
   if (!matchedStory && /\p{Script=Devanagari}/u.test(message) && !lockSelectedStory && !followup) {
