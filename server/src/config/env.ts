@@ -23,6 +23,7 @@ export const env = {
     | 'newsdata'
     | 'worldnews'
     | 'demo',
+  braveSearchApiKey: (process.env.BRAVE_SEARCH_API_KEY || '').trim(),
   gnewsApiKey: (process.env.GNEWS_API_KEY || '').trim(),
   newsApiKey: (process.env.NEWSAPI_KEY || '').trim(),
   newsDataApiKey: (process.env.NEWSDATA_API_KEY || '').trim(),

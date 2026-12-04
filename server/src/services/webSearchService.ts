@@ -1,3 +1,4 @@
+import { env } from '../config/env.js';
 import { createHash } from 'node:crypto';
 import { decodeHtmlEntities, fetchPublisherPosts } from './wireNewsService.js';
 
@@ -78,16 +79,52 @@ async function webResults(query: string, news: boolean): Promise<SearchHit[]> {
   return hits;
 }
 
+type BraveResult = { title?: string; url?: string; description?: string; page_age?: string; source?: string };
+
+async function braveResults(query: string, news: boolean): Promise<SearchHit[]> {
+  const url = new URL(news ? 'https://api.search.brave.com/res/v1/news/search' : 'https://api.search.brave.com/res/v1/web/search');
+  url.search = new URLSearchParams({
+    q: query.split(/\s+/).slice(0, news ? 50 : 75).join(' ').slice(0, news ? 400 : 600),
+    count: '10',
+    ...(news ? { freshness: 'pw' } : { country: 'ALL' }),
+  }).toString();
+  const res = await fetch(url, {
+    headers: { Accept: 'application/json', 'X-Subscription-Token': env.braveSearchApiKey },
+    signal: AbortSignal.timeout(4500),
+  });
+  if (!res.ok) throw new Error('Brave search unavailable');
+  const data = await res.json() as { results?: BraveResult[]; web?: { results?: BraveResult[] } };
+  const records = news ? data.results : data.web?.results;
+  if (!Array.isArray(records)) return [];
+  return records.flatMap((item): SearchHit[] => {
+    if (!item.title || !item.description || !item.url) return [];
+    let target: URL;
+    try { target = new URL(item.url); } catch { return []; }
+    if (target.protocol !== 'https:' || target.username || target.password) return [];
+    const date = Date.parse(item.page_age || '');
+    if (news && (!Number.isFinite(date) || date > Date.now() + 86400000 || Date.now() - date > 7 * 86400000)) return [];
+    const clean = (value: string) => decodeHtmlEntities(value.replace(/<[^>]*>/g, '')).trim();
+    return [{ title: clean(item.title), text: clean(item.description), url: target.href,
+      publisher: target.hostname.replace(/^www\./, ''), kind: news ? 'news' : 'web',
+      date: Number.isFinite(date) ? new Date(date).toISOString().slice(0, 10) : undefined }];
+  });
+}
+
+export function isFreshSearch(query: string) {
+  return /\b(today|latest|recent|yesterday|right now|breaking|current|this week|news|live|aaj|abhi|taaza|khabar)\b|आज|अभी|ताज़ा|ताजा|खबर|ख़बर|समाचार/i.test(query);
+}
+
 async function lookup(query: string): Promise<SearchAnswer> {
-  const fresh = /\b(today|latest|recent|yesterday|right now|breaking|current news|this week|news|score today)\b/i.test(query);
+  const fresh = isFreshSearch(query);
   const subject = subjectOf(query);
   async function publisherResults(): Promise<SearchHit[]> {
     const posts = await fetchPublisherPosts(subject);
-    return posts.filter(p => Date.now() - Date.parse(p.publishedAt) <= 7 * 86400000)
+    return posts.filter(p => Number.isFinite(Date.parse(p.publishedAt)) && Date.parse(p.publishedAt) <= Date.now() + 86400000 && Date.now() - Date.parse(p.publishedAt) <= 7 * 86400000)
       .map(p => ({ title: p.title, url: p.url, text: p.description, kind: 'news',
         publisher: p.source.name, date: p.publishedAt.slice(0, 10) }));
   }
   const sources = fresh ? [webResults(subject, true), publisherResults()] : [reference(subject), webResults(query, false)];
+  if (env.braveSearchApiKey) sources.unshift(braveResults(fresh ? subject : query, fresh));
   const responses = await Promise.allSettled(sources);
   const words = tokens(subject);
   const normalized = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();

@@ -14,7 +14,7 @@ import type {
   StoryTranslationPayload,
 } from '../../../shared/types.js';
 import { env } from '../config/env.js';
-import { searchPublicWeb, citationFor } from './webSearchService.js';
+import { searchPublicWeb, citationFor, isFreshSearch } from './webSearchService.js';
 import { searchPublisherArchive } from './newsService.js';
 import { fetchArticleLeadExcerpt } from './wireNewsService.js';
 
@@ -1503,11 +1503,9 @@ export async function runAgentTurn(params: {
       return { reply, detectedInputLanguage, responseLanguage, citations: candidates.map(story =>
         ({ storyId: story.id, headline: story.headline, publisher: story.publisher, url: story.url })), actions: [], mode: 'demo' };
     }
-    return { reply: responseLanguage === 'hi' ? 'मुझे उपलब्ध खबरों में आपके सवाल से मेल खाती रिपोर्ट नहीं मिली। कृपया विषय या खबर का नाम बताएं।' :
-      'I could not find a matching report in the available news. Please name the topic or article.',
-      detectedInputLanguage, responseLanguage, citations: [], actions: [], mode: 'demo' };
+    return answerFromSearch(message);
   }
-  if (!lockSelectedStory && !number && (explicitSearch || (!matchedStory && !selectedStoryId && generalQuestion))) {
+  if (!lockSelectedStory && !number && (explicitSearch || (!followup && isFreshSearch(message) && !matchedStory) || (!matchedStory && !followup && generalQuestion))) {
     return answerFromSearch(message);
   }
 

@@ -98,3 +98,7 @@ The Profile page also displays live server, Gemini and Wispr transcription durat
 ### Change the news reading language
 
 Choose the reading language in the news header or article action bar. All 22 registered languages are selectable, independent of the interface and conversation language. Headlines, summaries, overview and supporting reading details use the selected language when translation is available. Original text remains available and failed translations can be retried. Source links and publisher names are preserved. Translation availability depends on configured providers, curated content and the web translation fallback; unavailable details remain in their original language with a notice.
+
+### Internet-wide AI search
+
+The agent can search beyond the current feed: Wikipedia and Bing web search for reference questions, Bing news and publisher search for recent reporting, and optional Brave Search web/news results when `BRAVE_SEARCH_API_KEY` is set. Sources are queried concurrently and relevant excerpts are deduplicated with clickable original URLs. Unmatched news questions now fall back to public search rather than stopping at the current feed. Recent-news results are filtered by available dates. The app does not guarantee every question has an answer; provider failures and missing evidence are reported. Search queries are sent to the enabled external providers; keep keys in the backend `.env` only.
