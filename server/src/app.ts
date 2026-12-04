@@ -8,6 +8,7 @@ import helmet from 'helmet';
 import type { ProviderCapabilities, RegionMode } from '../../shared/types.js';
 import { env } from './config/env.js';
 import { getPreferences, isMongoConnected, listBookmarks } from './db/store.js';
+import { createApiLatencyMonitor } from './middleware/apiLatency.js';
 import { compressionMiddleware } from './middleware/compression.js';
 import { errorHandler, requestLogger } from './middleware/errorHandler.js';
 import { getUserId } from './middleware/validate.js';
@@ -55,6 +56,8 @@ export function getCapabilities(): ProviderCapabilities {
 
 export function createApp() {
   const app = express();
+  const latencyMonitor = createApiLatencyMonitor();
+  app.use('/api', latencyMonitor.observe);
 
   app.use(
     helmet({
@@ -79,6 +82,8 @@ export function createApp() {
   app.use(requestLogger);
 
   app.use('/api', apiLimiter);
+
+  app.get('/api/metrics/latency', latencyMonitor.report);
 
   app.get('/api/health', (_req, res) => {
     res.json({

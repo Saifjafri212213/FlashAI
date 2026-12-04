@@ -1,3 +1,4 @@
+import { ReadingLanguageSelect } from './ReadingLanguageSelect';
 import { LocalizedHeadline } from './NewsFeed';
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
@@ -18,7 +19,7 @@ import {
   Sparkles,
   Volume2,
 } from 'lucide-react';
-import type { NewsStory, StoryTranslationPayload } from '@shared/types';
+import type { LocaleCode, NewsStory, StoryTranslationPayload } from '@shared/types';
 import { useI18n } from '../../i18n/I18nProvider';
 import { askStoryAI, translateReadingDetails, translateStory } from '../../shared/api';
 
@@ -27,6 +28,7 @@ interface NewsDetailViewProps {
   relatedStories: NewsStory[];
   initialTab?: 'overview' | 'radar' | 'dna' | 'ripple';
   isBookmarked: boolean;
+  onReadingLanguageChange: (code: LocaleCode) => void;
   onBack: () => void;
   onSelectStory: (story: NewsStory) => void;
   onToggleBookmark: (story: NewsStory) => void;
@@ -42,6 +44,7 @@ export const NewsDetailView: React.FC<NewsDetailViewProps> = ({
   relatedStories,
   initialTab = 'overview',
   isBookmarked,
+  onReadingLanguageChange,
   onBack,
   onSelectStory,
   onToggleBookmark,
@@ -57,6 +60,8 @@ export const NewsDetailView: React.FC<NewsDetailViewProps> = ({
   );
   const [translated, setTranslated] = useState<StoryTranslationPayload | null>(null);
   const [showOriginal, setShowOriginal] = useState(true);
+  const [translating, setTranslating] = useState(false);
+  const [translationAttempt, setTranslationAttempt] = useState(0);
   const [translationError, setTranslationError] = useState<string | null>(null);
   const [imgFailed, setImgFailed] = useState(false);
   const [question, setQuestion] = useState('');
@@ -91,7 +96,7 @@ export const NewsDetailView: React.FC<NewsDetailViewProps> = ({
   useEffect(() => {
     setDetailText({});
     setDetailsIncomplete(false);
-    if (targetLang !== 'hi' || story.originalLanguage === 'hi') return;
+    if (targetLang === story.originalLanguage) return;
     const controller = new AbortController();
     translateReadingDetails(story.id, targetLang, controller.signal).then(result => {
       if (controller.signal.aborted) return;
@@ -108,31 +113,22 @@ export const NewsDetailView: React.FC<NewsDetailViewProps> = ({
     setTranslated(null);
     setShowOriginal(true);
     setTranslationError(null);
+    setTranslating(targetLang !== story.originalLanguage);
     if (targetLang !== story.originalLanguage) {
       void translateStory(story, targetLang).then((res) => {
         if (!current) return;
         setTranslated(res.translation);
         setShowOriginal(false);
-      }).catch(() => { if (current) setTranslationError(t('translationFailedNotice')); });
+      }).catch(() => { if (current) setTranslationError(t('translationFailedNotice')); })
+        .finally(() => { if (current) setTranslating(false); });
     }
     return () => { current = false; };
-  }, [story.id, story.originalLanguage, targetLang, t]);
+  }, [story.id, story.originalLanguage, targetLang, t, translationAttempt]);
 
 
-  const handleTranslate = async (simulateError = false) => {
-    if (!showOriginal && translated && !simulateError) {
-      setShowOriginal(true);
-      return;
-    }
-    setTranslationError(null);
-    try {
-      const res = await translateStory(story, targetLang, simulateError);
-      setTranslated(res.translation);
-      setShowOriginal(false);
-    } catch {
-      setTranslationError(t('translationFailedNotice'));
-      setShowOriginal(true);
-    }
+  const handleTranslate = () => {
+    if (translated) setShowOriginal(value => !value);
+    else if (targetLang !== story.originalLanguage) setTranslationAttempt(value => value + 1);
   };
 
   const handleAsk = async (promptText?: string) => {
@@ -270,6 +266,7 @@ export const NewsDetailView: React.FC<NewsDetailViewProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
+                <ReadingLanguageSelect onChange={onReadingLanguageChange} />
                 <button
                   type="button"
                   onClick={() => {
@@ -306,7 +303,8 @@ export const NewsDetailView: React.FC<NewsDetailViewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleTranslate(false)}
+                  disabled={translating || targetLang === story.originalLanguage}
+                  onClick={handleTranslate}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)]"
                 >
                   <Languages className="h-3.5 w-3.5" />
@@ -327,9 +325,10 @@ export const NewsDetailView: React.FC<NewsDetailViewProps> = ({
               </div>
             </div>
 
+            {translating && <p role="status" className="mt-3 text-sm">{t('actionTranslate')}…</p>}
             {detailsIncomplete && !showOriginal && (
               <p role="status" className="mt-3 text-sm">
-                कुछ विवरणों का हिंदी अनुवाद उपलब्ध नहीं है।{' '}
+                {t('translationFailedNotice')}{' '}
                 <button className="underline" onClick={() => setDetailAttempt(n => n + 1)}>{t('actionRetry')}</button>
               </p>
             )}
@@ -337,6 +336,7 @@ export const NewsDetailView: React.FC<NewsDetailViewProps> = ({
               <div className="mt-3 flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-600 dark:text-amber-300">
                 <AlertTriangle className="h-4 w-4 shrink-0" />
                 <span>{translationError}</span>
+                <button className="underline" onClick={handleTranslate}>{t('actionRetry')}</button>
               </div>
             )}
           </header>

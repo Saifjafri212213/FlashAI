@@ -47,6 +47,7 @@ export const NewsCard: React.FC<NewsCardProps> = ({
   onOpenDetail,
 }) => {
   const { languageState, t, formatDate, formatNumber } = useI18n();
+  const [translationAttempt, setTranslationAttempt] = useState(0);
   const [translated, setTranslated] = useState<StoryTranslationPayload | null>(null);
   const [showOriginal, setShowOriginal] = useState(true);
   const [translating, setTranslating] = useState(false);
@@ -74,29 +75,11 @@ export const NewsCard: React.FC<NewsCardProps> = ({
       }).finally(() => { if (current) setTranslating(false); });
     }
     return () => { current = false; };
-  }, [story.id, story.originalLanguage, targetLang, t]);
+  }, [story.id, story.originalLanguage, targetLang, t, translationAttempt]);
 
-  const handleTranslateToggle = async (simulateError = false) => {
-    if (translated && !showOriginal && !simulateError) {
-      setShowOriginal(true);
-      return;
-    }
-    if (translated && showOriginal && !simulateError) {
-      setShowOriginal(false);
-      return;
-    }
-    setTranslating(true);
-    setTranslationError(null);
-    try {
-      const res = await translateStory(story, targetLang, simulateError);
-      setTranslated(res.translation);
-      setShowOriginal(false);
-    } catch {
-      setTranslationError(t('translationFailedNotice'));
-      setShowOriginal(true);
-    } finally {
-      setTranslating(false);
-    }
+  const handleTranslateToggle = () => {
+    if (translated) setShowOriginal(value => !value);
+    else if (targetLang !== story.originalLanguage) setTranslationAttempt(value => value + 1);
   };
 
   const activeHeadline = !showOriginal && translated ? translated.headline : story.headline;
@@ -200,8 +183,8 @@ export const NewsCard: React.FC<NewsCardProps> = ({
         <button
           type="button"
           data-testid={`translate-btn-${story.id}`}
-          disabled={translating}
-          onClick={() => handleTranslateToggle(false)}
+          disabled={translating || targetLang === story.originalLanguage}
+          onClick={handleTranslateToggle}
           className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-elevated)] px-2.5 py-1 text-xs font-semibold text-[var(--text-secondary)] transition hover:text-[var(--text-primary)] disabled:opacity-60"
         >
           <Languages className="h-3.5 w-3.5" />

@@ -13,7 +13,10 @@ async function bootstrap() {
       `[FlashAI API] Listening on http://localhost:${env.port} | DB=${db.connected ? 'MongoDB' : 'Local Demo Store'}`
     );
     // Warm India & Global RSS caches asynchronously so first browser load hits memory immediately
-    void warmWireCaches();
+    const refreshArchive = () => void warmWireCaches().catch(error => console.warn('[News archive] Refresh failed:', error));
+    refreshArchive();
+    // Continue collecting news while the server is running, even without website traffic.
+    setInterval(refreshArchive, 5 * 60 * 1000).unref();
   };
   if (localHost) app.listen(env.port, localHost, ready);
   else app.listen(env.port, ready);
