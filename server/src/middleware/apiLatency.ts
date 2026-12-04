@@ -1,3 +1,4 @@
+import { providerLatencySnapshot } from '../services/providerLatency.js';
 import { performance } from 'node:perf_hooks';
 import type { RequestHandler } from 'express';
 
@@ -34,6 +35,7 @@ export function createApiLatencyMonitor() {
 
     res.setHeader('Cache-Control', 'no-store');
     res.json({
+      providers: providerLatencySnapshot(),
       completedRequests,
       sampleCount: count,
       sampleLimit: SAMPLE_LIMIT,

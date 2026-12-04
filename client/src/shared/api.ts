@@ -1,3 +1,4 @@
+import { recordLatency } from './latency';
 import type {
   AgentActionType,
   AgentChatResponse,
@@ -27,6 +28,8 @@ function getDeviceUserId(): string {
 }
 
 async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const started = performance.now();
+  try {
   const res = await fetch(apiUrl(path), {
     ...options,
     headers: {
@@ -43,6 +46,9 @@ async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T
     throw err;
   }
   return data as T;
+  } finally {
+    if (path !== '/api/metrics/latency') recordLatency('api', started);
+  }
 }
 
 export async function fetchCapabilities(): Promise<ProviderCapabilities> {
@@ -234,12 +240,16 @@ export async function sendAgentChat(params: {
   history?: Array<{ role: 'user' | 'assistant'; text: string; storyId?: string; citationIds?: string[]; searchTopic?: string }>;
 }, onLead?: (text: string, language: LocaleCode) => void): Promise<AgentChatResponse> {
   if (!onLead) return apiRequest('/api/agent/chat', { method: 'POST', body: JSON.stringify(params) });
+  const started = performance.now();
+  let firstReply = false;
+  const markFirstReply = () => { if (!firstReply) { firstReply = true; recordLatency('agent-first-reply', started); } };
+  try {
   const response = await fetch(apiUrl('/api/agent/chat'), {
     method: 'POST', body: JSON.stringify(params),
     headers: { Accept: 'application/x-ndjson', 'Content-Type': 'application/json', 'x-flashai-user': getDeviceUserId() },
   });
   if (!response.ok || !response.body) throw new Error('Agent reply unavailable');
-  if (!response.headers.get('Content-Type')?.includes('application/x-ndjson')) return response.json();
+  if (!response.headers.get('Content-Type')?.includes('application/x-ndjson')) { const reply = await response.json(); markFirstReply(); return reply; }
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let pending = '';
   try {
@@ -250,13 +260,14 @@ export async function sendAgentChat(params: {
       pending = lines.pop() || '';
       for (const line of lines) {
         const event = JSON.parse(line);
-        if (event.type === 'lead') onLead(event.text, event.language);
-        if (event.type === 'reply') return event.response;
+        if (event.type === 'lead') { markFirstReply(); onLead(event.text, event.language); }
+        if (event.type === 'reply') { markFirstReply(); return event.response; }
       }
     }
   } finally {
     reader.releaseLock();
   }
+  } finally { recordLatency('api', started); }
 }
 
 export async function executeAgentAction(type: AgentActionType, payload: Record<string, unknown>) {
@@ -378,4 +389,15 @@ export async function fetchHistory() {
 
 export async function clearHistory() {
   return apiRequest<{ ok: boolean }>('/api/history', { method: 'DELETE' });
+}
+
+export interface ApiLatencyMetrics {
+  completedRequests: number;
+  sampleCount: number;
+  latencyMs: { average: number | null; p50: number | null; p95: number | null; max: number | null };
+  errorRatePercent: number | null;
+  providers?: Record<string, { count: number; averageMs: number | null; p95Ms: number | null; errors: number }>;
+}
+export function fetchApiLatency(signal?: AbortSignal) {
+  return apiRequest<ApiLatencyMetrics>('/api/metrics/latency', { signal });
 }

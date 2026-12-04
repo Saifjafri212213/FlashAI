@@ -92,3 +92,5 @@ You can also open the companion from the AI Agent page after building and openin
 curl http://localhost:4000/api/health
 curl http://localhost:4000/api/metrics/latency
 ```
+
+The Profile page also displays live server, Gemini and Wispr transcription durations, plus browser API round-trip (including parsing), streamed agent first-reply and browser speech-segment startup timings. Provider measurements cover real configured provider calls only; demo mode shows no provider samples. No prompts, transcripts or user IDs are stored in these metrics. Dashboard polling is excluded from API statistics. Browser measurements are session-local and not uploaded.

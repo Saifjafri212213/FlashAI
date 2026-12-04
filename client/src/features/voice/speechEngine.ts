@@ -1,3 +1,4 @@
+import { recordLatency } from '../../shared/latency';
 import type { LocaleCode } from '@shared/types';
 import { getLocaleDefinition } from '@shared/locales';
 import { apiUrl } from '../../shared/api';
@@ -630,8 +631,10 @@ export class FlashSpeechController {
           return;
         }
         this.currentUtterance = utter;
+        const started = performance.now();
         utter.onstart = () => {
           if (this.currentUtterance !== utter) return;
+          recordLatency('speech-start', started);
           this.clearTimer();
           if (this.localOnly) this.fallbackTimer = window.setTimeout(fallback, 5000);
           this.onStatusChange?.('speaking');
@@ -668,6 +671,7 @@ export class FlashSpeechController {
   }
 
   private async playAudioSegment(segment: SpeechSegment, idx: number, fallbackToBrowser: boolean): Promise<void> {
+    const started = performance.now();
     const request = new AbortController();
     this.audioRequest = request;
     const failOrFallback = () => {
@@ -704,6 +708,7 @@ export class FlashSpeechController {
       };
       await audio.play();
       if (this.audio !== audio) return;
+      recordLatency('speech-start', started);
       this.onStatusChange?.('speaking');
       const next = this.segmentQueue[idx + 1];
       if (next) {
