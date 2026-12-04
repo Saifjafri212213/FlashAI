@@ -455,6 +455,9 @@ export async function translateReadingDetails(story: NewsStory, language: Locale
     ...story.rippleEffect.flatMap(r => [...r.confirmedConsequences, ...r.potentialImplications, r.reasoning]),
     ...story.glossary.flatMap(g => [g.term, g.plainExplanation]),
   ])].filter(Boolean);
+  if (language === story.originalLanguage) {
+    return { text: Object.fromEntries(fields.map(field => [field, field])), complete: true };
+  }
   const batches: string[][] = [];
   let size = 0;
   for (const field of fields) {

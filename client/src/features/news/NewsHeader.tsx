@@ -1,3 +1,4 @@
+import { ReadingLanguageSelect } from './ReadingLanguageSelect';
 import React from 'react';
 import { Globe2, Mic, Moon, RefreshCw, Search, Sun } from 'lucide-react';
 import type { LocaleCode, ProviderCapabilities, RegionMode } from '@shared/types';
@@ -11,6 +12,7 @@ interface NewsHeaderProps {
   onToggleTheme: () => void;
   regionMode: RegionMode;
   onChangeRegionMode: (mode: RegionMode) => void;
+  onReadingLanguageChange: (code: LocaleCode) => void;
   onInterfaceLanguageChange: (code: LocaleCode) => void;
   onOpenVoiceAgent: () => void;
   onRefresh?: () => void;
@@ -24,6 +26,7 @@ export const NewsHeader: React.FC<NewsHeaderProps> = ({
   onToggleTheme,
   regionMode,
   onChangeRegionMode,
+  onReadingLanguageChange,
   onInterfaceLanguageChange,
   onOpenVoiceAgent,
   onRefresh,
@@ -134,6 +137,7 @@ export const NewsHeader: React.FC<NewsHeaderProps> = ({
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <LanguageStatePill />
+          <ReadingLanguageSelect onChange={onReadingLanguageChange} />
           {capabilities && (
             <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-secondary)]">
               <span

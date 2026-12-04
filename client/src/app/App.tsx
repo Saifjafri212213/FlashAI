@@ -356,7 +356,13 @@ const FlashAIInnerShell: React.FC<{
           onChangeRegionMode={(mode: RegionMode) => {
             void handleUpdatePreferences({ regionMode: mode });
           }}
+          onReadingLanguageChange={(code) => {
+            handleStopListen();
+            setRequestedTranslationLanguage(code);
+            void handleUpdatePreferences({ preferredTranslationLanguage: code });
+          }}
           onInterfaceLanguageChange={(code) => {
+            handleStopListen();
             setInterfaceLanguage(code);
             setRequestedTranslationLanguage(code);
             setConversationLanguage(code);
@@ -390,6 +396,11 @@ const FlashAIInnerShell: React.FC<{
                 relatedStories={relatedStories}
                 initialTab={detailTab}
                 isBookmarked={bookmarkedIds.has(detailStory.id)}
+                onReadingLanguageChange={(code) => {
+                  handleStopListen();
+                  setRequestedTranslationLanguage(code);
+                  void handleUpdatePreferences({ preferredTranslationLanguage: code });
+                }}
                 onBack={closeDetail}
                 onSelectStory={(st) => openStoryDetail(st, 'overview')}
                 onToggleBookmark={handleToggleBookmark}

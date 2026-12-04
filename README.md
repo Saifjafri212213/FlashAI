@@ -94,3 +94,7 @@ curl http://localhost:4000/api/metrics/latency
 ```
 
 The Profile page also displays live server, Gemini and Wispr transcription durations, plus browser API round-trip (including parsing), streamed agent first-reply and browser speech-segment startup timings. Provider measurements cover real configured provider calls only; demo mode shows no provider samples. No prompts, transcripts or user IDs are stored in these metrics. Dashboard polling is excluded from API statistics. Browser measurements are session-local and not uploaded.
+
+### Change the news reading language
+
+Choose the reading language in the news header or article action bar. All 22 registered languages are selectable, independent of the interface and conversation language. Headlines, summaries, overview and supporting reading details use the selected language when translation is available. Original text remains available and failed translations can be retried. Source links and publisher names are preserved. Translation availability depends on configured providers, curated content and the web translation fallback; unavailable details remain in their original language with a notice.
