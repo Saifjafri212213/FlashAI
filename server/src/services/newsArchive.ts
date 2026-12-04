@@ -5,8 +5,8 @@ import type { NewsStory } from '../../../shared/types.js';
 import { env } from '../config/env.js';
 
 type Filters = { q?: string; from?: string; to?: string; category?: string; limit?: number };
-const stop = new Set('a an the of in on for and or to is was were what who when why how tell me about news story stories article happened history historical old latest previous from ke ki ka kya hua purani khabar batao'.split(' '));
-const tokens = (text: string) => [...new Set((text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).filter(t => t.length > 1 && !stop.has(t) && !/^\d{4}$/.test(t)))];
+const stop = new Set('a an the of in on for and or to is was were what who when why how tell me about news story stories article articles report reports happened happen history historical old latest previous current recent from year years ke ki ka kya hua purani khabar batao mein mai me aur ke baare bare bataiye'.split(' '));
+const tokens = (text: string) => [...new Set((text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).filter(t => t.length > 1 && !stop.has(t) && !/^(?:18|19|20)\d{2}$/.test(t)))];
 const fileName = (id: string) => createHash('sha256').update(id).digest('hex') + '.json';
 
 export function createNewsArchive(directory: string) {
@@ -32,7 +32,7 @@ export function createNewsArchive(directory: string) {
     const task = writes.then(async () => {
       await load();
       for (const story of stories) {
-        if (story.isDemoData || !story.id || !story.url || !Number.isFinite(Date.parse(story.publishedAt))) continue;
+        if (story.isDemoData || !story.id || !story.url || !Number.isFinite(Date.parse(story.publishedAt)) || Date.parse(story.publishedAt) > Date.now() + 86400000) continue;
         const existing = records.get(story.id);
         if (existing && JSON.stringify(existing) === JSON.stringify(story)) continue;
         const target = path.join(directory, fileName(story.id));
@@ -53,8 +53,8 @@ export function createNewsArchive(directory: string) {
     const words = tokens(filters.q || '');
     const limit = Math.max(1, Math.min(100, filters.limit || 30));
     return [...records.values()].flatMap(story => {
-      const day = story.publishedAt.slice(0, 10);
-      if (filters.from && day < filters.from || filters.to && day > filters.to) return [];
+      const day = new Date(story.publishedAt).toISOString().slice(0, 10);
+      if ((filters.from && day < filters.from) || (filters.to && day > filters.to)) return [];
       if (filters.category && story.category.toLowerCase() !== filters.category.toLowerCase()) return [];
       const title = new Set(tokens(story.headline));
       const corpus = new Set(tokens([story.headline, story.summary, story.deepOverview, story.publisher, ...story.tags].join(' ')));
@@ -73,5 +73,7 @@ const defaultDirectory = path.resolve(process.cwd(), path.basename(process.cwd()
 export const newsArchive = createNewsArchive(env.newsArchiveDir || defaultDirectory);
 
 export function historicalYear(query: string): string | undefined {
-  return query.match(/\b(?:19\d{2}|20\d{2})\b/)?.[0];
+  const years = [...query.matchAll(/\b(?:18\d{2}|19\d{2}|20\d{2})\b/g)].map(match => match[0]);
+  // A comparison or range cannot be represented as a single historical year.
+  return new Set(years).size === 1 ? years[0] : undefined;
 }

@@ -20,7 +20,7 @@ export interface SearchAnswer {
   unavailable: boolean;
 }
 
-const stop = new Set('a about all an and are as at be can could did do does explain find for from give how i in is it its latest me news of on or please recent search tell that the their this to today was websearch were what when where which who why with would'.split(' '));
+const stop = new Set('a about all an and are as at be can could did do does explain find for from give how i in is it its latest me news report reports article articles historical history old happened happen year years previous of on or please recent search tell that the their this to today was websearch were what when where which who why with would'.split(' '));
 const tokens = (text: string) => [...new Set((text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [])
   .filter(word => word.length > 1 && !stop.has(word)))];
 function subjectOf(query: string) {
@@ -127,7 +127,7 @@ async function lookup(query: string): Promise<SearchAnswer> {
         publisher: p.source.name, date: p.publishedAt.slice(0, 10) }));
   }
   async function archivedResults(): Promise<SearchHit[]> {
-    if (env.newsProvider === 'demo') return [];
+    if (env.nodeEnv === 'test' || env.newsProvider === 'demo') return [];
     const from = year ? year + '-01-01' : fresh ? new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10) : undefined;
     const to = year ? year + '-12-31' : new Date().toISOString().slice(0, 10);
     const saved = await newsArchive.search({ q: subject, from, to, limit: 20 });
@@ -135,7 +135,7 @@ async function lookup(query: string): Promise<SearchAnswer> {
       publisher: story.publisher, kind: 'news', date: story.publishedAt.slice(0, 10) }));
   }
   async function historicalPublisherResults(): Promise<SearchHit[]> {
-    if (env.newsProvider === 'demo') return [];
+    if (env.nodeEnv === 'test' || env.newsProvider === 'demo') return [];
     const stories = await searchPublisherArchive(subject);
     return stories.filter(story => !year || story.publishedAt.startsWith(year + '-'))
       .map(story => ({ title: story.headline, text: story.summary, url: story.url,
@@ -146,8 +146,12 @@ async function lookup(query: string): Promise<SearchAnswer> {
   if (env.braveSearchApiKey) sources.unshift(braveResults(fresh ? subject : query, fresh));
   const responses = await Promise.allSettled(sources);
   const words = tokens(subject).filter(word => !year || word !== year);
+  // Historical background may be published later, but its excerpt must mention the requested year.
+  const matchesHistoricalYear = (hit: SearchHit) => !year || (hit.kind === 'news'
+    ? hit.date?.startsWith(year + '-') === true
+    : new RegExp('\\b' + year + '\\b').test(hit.title + ' ' + hit.text));
   const normalized = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-  const ranked = responses.flatMap(r => r.status === 'fulfilled' ? r.value : []).map((hit, order) => {
+  const ranked = responses.flatMap(r => r.status === 'fulfilled' ? r.value : []).filter(matchesHistoricalYear).map((hit, order) => {
     const title = new Set(tokens(hit.title));
     const article = new Set(tokens(hit.text));
     const coverage = words.filter(w => article.has(w) || title.has(w)).length;
@@ -170,17 +174,20 @@ async function lookup(query: string): Promise<SearchAnswer> {
       const attribution = /\bwho\b/i.test(query) && /\b(invented|built by|commissioned|proposed|created|developed|founded|led|discovered|written|born|president|minister)\b/i.test(s);
       return overlap + (date || attribution ? 3 : 0);
     };
-    const best = passages.reduce((a, b) => score(b) > score(a) ? b : a);
+    const datedPassages = year && hit.kind !== 'news' ? passages.filter(p => new RegExp('\\b' + year + '\\b').test(p)) : passages;
+    if (year && hit.kind !== 'news' && !datedPassages.length && !hit.title.includes(year)) continue;
+    const candidates = datedPassages.length ? datedPassages : passages;
+    const best = candidates.reduce((a, b) => score(b) > score(a) ? b : a);
     const definition = /^(what (?:is|are)|how (?:do|does)|explain|define)\b/i.test(query) && hit.kind === 'reference';
-    const excerpt = (definition ? passages.slice(0, 2).join(' ') : best).trim();
+    const excerpt = (definition && !year ? passages.slice(0, 2).join(' ') : best).trim();
     if (!excerpt || excerpts.includes(excerpt) || (hits.length && hit.kind === 'web' &&
-      !tokens(subject).every(word => tokens(excerpt + ' ' + hit.title).includes(word)))) continue;
+      !words.every(word => tokens(excerpt + ' ' + hit.title).includes(word)))) continue;
     hits.push(hit);
     excerpts.push(excerpt);
     if (hits.length === 3) break;
   }
   const answer = hits.map((hit, i) => excerpts[i] + ' [' + (i + 1) + ']' + (hit.date ? ' (' + hit.date + ')' : '')).join('\n\n');
-  return { hits, answer, topic: hits[0]?.title, unavailable: responses.every(r => r.status === 'rejected') };
+  return { hits, answer, topic: hits[0]?.title, unavailable: responses.some(r => r.status === 'rejected') && responses.every(r => r.status === 'rejected' || r.value.length === 0) };
 }
 
 export function searchPublicWeb(query: string): Promise<SearchAnswer> {

@@ -103,11 +103,15 @@ newsRouter.get('/archive', async (req, res, next) => {
       return;
     }
     const limit = typeof req.query.limit === 'string' ? Number(req.query.limit) : 30;
+    if (limit < 1 || limit > 100 || !Number.isInteger(limit)) {
+      res.status(400).json({ error: 'limit must be an integer between 1 and 100.' });
+      return;
+    }
     const stories = await newsArchive.search({
       q: typeof req.query.q === 'string' ? req.query.q.slice(0, 300) : undefined,
       from, to,
       category: typeof req.query.category === 'string' ? req.query.category : undefined,
-      limit: Number.isInteger(limit) ? limit : 30,
+      limit,
     });
     res.json({ count: stories.length, totalArchived: await newsArchive.count(), stories });
   } catch (err) { next(err); }
