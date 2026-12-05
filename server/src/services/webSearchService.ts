@@ -147,7 +147,7 @@ async function lookup(query: string): Promise<SearchAnswer> {
     const from = year + '-01-01';
     const to = [year + '-12-31', new Date().toISOString().slice(0,10)].sort()[0];
     if (from > to) return [];
-    const q = subject.replace(/\\b(?:18|19|20)\\d{2}\\b/g, ' ').replace(/\\b(?:in|on|of|from|during|news|history|happened|what|the|year)\\b/gi,' ').replace(/\\s+/g,' ').trim().slice(0,100);
+    const q = subject.replace(/\b(?:18|19|20)\d{2}\b/g, ' ').replace(/\b(?:in|on|of|from|during|news|history|happened|what|the|year)\b/gi,' ').replace(/\s+/g,' ').trim().slice(0,100);
     if (q.length < 3) return [];
     const imported = await importHistoricalNews({q,from,to});
     return imported.stories.map(story => ({title:story.headline,text:story.summary,url:story.url,publisher:story.publisher,kind:'news',date:story.publishedAt.slice(0,10)}));
