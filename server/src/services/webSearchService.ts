@@ -1,3 +1,4 @@
+import { importHistoricalNews } from './historicalNews.js';
 import { newsArchive, historicalYear } from './newsArchive.js';
 import { searchPublisherArchive } from './newsService.js';
 import { env } from '../config/env.js';
@@ -141,8 +142,18 @@ async function lookup(query: string): Promise<SearchAnswer> {
       .map(story => ({ title: story.headline, text: story.summary, url: story.url,
         publisher: story.publisher, kind: 'news', date: story.publishedAt.slice(0, 10) }));
   }
+  async function providerHistoricalResults(): Promise<SearchHit[]> {
+    if (!year || env.nodeEnv === 'test' || env.newsProvider === 'demo') return [];
+    const from = year + '-01-01';
+    const to = [year + '-12-31', new Date().toISOString().slice(0,10)].sort()[0];
+    if (from > to) return [];
+    const q = subject.replace(/\\b(?:18|19|20)\\d{2}\\b/g, ' ').replace(/\\b(?:in|on|of|from|during|news|history|happened|what|the|year)\\b/gi,' ').replace(/\\s+/g,' ').trim().slice(0,100);
+    if (q.length < 3) return [];
+    const imported = await importHistoricalNews({q,from,to});
+    return imported.stories.map(story => ({title:story.headline,text:story.summary,url:story.url,publisher:story.publisher,kind:'news',date:story.publishedAt.slice(0,10)}));
+  }
   const sources = fresh ? [webResults(subject, true), publisherResults(), archivedResults()] :
-    [reference(subject), webResults(query, false), archivedResults(), historicalPublisherResults()];
+    [reference(subject), webResults(query, false), archivedResults(), historicalPublisherResults(), providerHistoricalResults()];
   if (env.braveSearchApiKey) sources.unshift(braveResults(fresh ? subject : query, fresh));
   const responses = await Promise.allSettled(sources);
   const words = tokens(subject).filter(word => !year || word !== year);
