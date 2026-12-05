@@ -1,3 +1,4 @@
+import { measureProvider } from './providerLatency.js';
 import type { LocaleCode } from '../../../shared/types.js';
 import { env } from '../config/env.js';
 
@@ -94,35 +95,37 @@ export async function transcribeWithWisprFlow(params: {
     throw err;
   }
 
-  const payload = buildWisprTranscriptionPayload(params);
-  const res = await fetch(env.wisprFlowApiUrl, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${env.wisprFlowApiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(10000),
+  return measureProvider('wispr', async () => {
+    const payload = buildWisprTranscriptionPayload(params);
+    const res = await fetch(env.wisprFlowApiUrl, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${env.wisprFlowApiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(10000),
+    });
+  
+    const data = (await res.json().catch(() => ({}))) as {
+      text?: string;
+      detected_language?: string;
+      error?: string;
+      body?: { text?: string; detected_language?: string };
+    };
+  
+    if (!res.ok) {
+      const err = new Error(data.error || `Wispr Flow API HTTP ${res.status}`);
+      (err as Error & { status?: number }).status = 502;
+      throw err;
+    }
+  
+    const text = (data.text || data.body?.text || '').trim();
+    const detectedLanguage = data.detected_language || data.body?.detected_language;
+    return {
+      text,
+      detectedLanguage,
+      provider: 'wispr-flow-api',
+    };
   });
-
-  const data = (await res.json().catch(() => ({}))) as {
-    text?: string;
-    detected_language?: string;
-    error?: string;
-    body?: { text?: string; detected_language?: string };
-  };
-
-  if (!res.ok) {
-    const err = new Error(data.error || `Wispr Flow API HTTP ${res.status}`);
-    (err as Error & { status?: number }).status = 502;
-    throw err;
-  }
-
-  const text = (data.text || data.body?.text || '').trim();
-  const detectedLanguage = data.detected_language || data.body?.detected_language;
-  return {
-    text,
-    detectedLanguage,
-    provider: 'wispr-flow-api',
-  };
 }

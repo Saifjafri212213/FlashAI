@@ -1,3 +1,4 @@
+import { ApiPerformance } from './ApiPerformance';
 import React from 'react';
 import {
   NEWS_CATEGORIES,
@@ -50,6 +51,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     <section className="mx-auto w-full max-w-6xl space-y-6 px-4 py-5 sm:px-6" data-testid="profile-view">
       <h1 className="font-editorial text-2xl font-bold">{t('profileTitle')}</h1>
 
+      <ApiPerformance />
       <div className="grid gap-5 lg:grid-cols-2">
         {/* Independent Language Controls */}
         <div className="space-y-4 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">

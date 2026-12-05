@@ -1,0 +1,32 @@
+name: FlashAI checks
+
+on:
+  push:
+    branches: [main, feat/api-latency]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEWS_PROVIDER: demo
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+            client/package-lock.json
+      - run: npm ci --include=dev
+      - run: npm --prefix server ci --include=dev
+      - run: npm --prefix client ci --include=dev
+      - run: npm run build
+      - run: npm test

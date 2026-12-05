@@ -83,3 +83,30 @@ You can also open the companion from the AI Agent page after building and openin
 
 - Provider keys (`GEMINI_API_KEY`, `GNEWS_API_KEY`, `NEWSAPI_KEY`) stay strictly on the Express backend.
 - Requests are validated with `zod`, protected with `helmet`, CORS allowlisting, and `express-rate-limit`.
+
+## API performance monitoring
+
+`GET /api/metrics/latency` returns aggregate server-side response durations in milliseconds (average, p50, p95 and maximum), completed request count, client/server error counts and error rate. The latency and error statistics cover the most recent 200 completed API requests in this server process. The metrics endpoint itself is excluded. Statistics reset on restart, and empty samples return null for latency and error rate. These measurements include server-side processing but not client network latency, speech playback or provider-specific timing.
+
+```bash
+curl http://localhost:4000/api/health
+curl http://localhost:4000/api/metrics/latency
+```
+
+The Profile page also displays live server, Gemini and Wispr transcription durations, plus browser API round-trip (including parsing), streamed agent first-reply and browser speech-segment startup timings. Provider measurements cover real configured provider calls only; demo mode shows no provider samples. No prompts, transcripts or user IDs are stored in these metrics. Dashboard polling is excluded from API statistics. Browser measurements are session-local and not uploaded.
+
+### Change the news reading language
+
+Choose the reading language in the news header or article action bar. All 22 registered languages are selectable, independent of the interface and conversation language. Headlines, summaries, overview and supporting reading details use the selected language when translation is available. Original text remains available and failed translations can be retried. Source links and publisher names are preserved. Translation availability depends on configured providers, curated content and the web translation fallback; unavailable details remain in their original language with a notice.
+
+### Internet-wide AI search
+
+The agent can search beyond the current feed: Wikipedia and Bing web search for reference questions, Bing news and publisher search for recent reporting, and optional Brave Search web/news results when `BRAVE_SEARCH_API_KEY` is set. Sources are queried concurrently and relevant excerpts are deduplicated with clickable original URLs. Unmatched news questions now fall back to public search rather than stopping at the current feed. Recent-news results are filtered by available dates. The app does not guarantee every question has an answer; provider failures and missing evidence are reported. Search queries are sent to the enabled external providers; keep keys in the backend `.env` only.
+
+### Historical news archive
+
+Live feed and publisher-search stories are saved by stable story ID to a persistent local disk archive, excluding fictional demo stories. The collector refreshes India and global feeds every five minutes while the server is running. Existing stored articles survive feed replacement and restarts; the latest snapshot for an ID replaces its prior snapshot. Search by keyword, category or publication date via `GET /api/news/archive?q=technology&from=2025-01-01&to=2025-12-31&limit=30`. The ordinary feed search also includes archived matches. The AI web-search fallback consults saved reports and publisher archives, with recent-news searches limited to the last seven days and year-specific searches filtering archived results to that year. Original source URLs and publication dates are retained. This is not a complete historical dataset: collection starts when the updated server runs, and earlier articles can be retrieved only where external providers have them. Keep `NEWS_ARCHIVE_DIR` on persistent storage, back it up, and monitor disk usage. The local archive is intended for one server process; production multi-instance deployments should use a shared database/index. No API credentials or private user queries are stored in news archive files.
+
+### Import older news from configured providers
+
+Use the local CLI: `cd server && npx tsx src/scripts/backfillNews.ts "India economy" 2026-11-06 2026-12-04`. Repeat with other topics/date ranges (maximum 366 days per run). One bounded request is made per configured provider (GNews, NewsAPI, NewsData v2 and World News API); available article snapshots are stored in the same permanent archive and provider status/counts are printed without credentials. Explicit year-specific AI searches also try these endpoints and retain matching articles. Plan limits and quotas apply; an empty response does not prove that no historical reporting exists. No paid plan is activated by this script; existing API usage may consume credits. This is targeted backfill, not an exhaustive download or pagination crawler.

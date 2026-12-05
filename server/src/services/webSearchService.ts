@@ -1,3 +1,7 @@
+import { importHistoricalNews } from './historicalNews.js';
+import { newsArchive, historicalYear } from './newsArchive.js';
+import { searchPublisherArchive } from './newsService.js';
+import { env } from '../config/env.js';
 import { createHash } from 'node:crypto';
 import { decodeHtmlEntities, fetchPublisherPosts } from './wireNewsService.js';
 
@@ -17,7 +21,7 @@ export interface SearchAnswer {
   unavailable: boolean;
 }
 
-const stop = new Set('a about all an and are as at be can could did do does explain find for from give how i in is it its latest me news of on or please recent search tell that the their this to today was websearch were what when where which who why with would'.split(' '));
+const stop = new Set('a about all an and are as at be can could did do does explain find for from give how i in is it its latest me news report reports article articles historical history old happened happen year years previous of on or please recent search tell that the their this to today was websearch were what when where which who why with would'.split(' '));
 const tokens = (text: string) => [...new Set((text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [])
   .filter(word => word.length > 1 && !stop.has(word)))];
 function subjectOf(query: string) {
@@ -78,27 +82,94 @@ async function webResults(query: string, news: boolean): Promise<SearchHit[]> {
   return hits;
 }
 
+type BraveResult = { title?: string; url?: string; description?: string; page_age?: string; source?: string };
+
+async function braveResults(query: string, news: boolean): Promise<SearchHit[]> {
+  const url = new URL(news ? 'https://api.search.brave.com/res/v1/news/search' : 'https://api.search.brave.com/res/v1/web/search');
+  url.search = new URLSearchParams({
+    q: query.split(/\s+/).slice(0, news ? 50 : 75).join(' ').slice(0, news ? 400 : 600),
+    count: '10',
+    ...(news ? { freshness: 'pw' } : { country: 'ALL' }),
+  }).toString();
+  const res = await fetch(url, {
+    headers: { Accept: 'application/json', 'X-Subscription-Token': env.braveSearchApiKey },
+    signal: AbortSignal.timeout(4500),
+  });
+  if (!res.ok) throw new Error('Brave search unavailable');
+  const data = await res.json() as { results?: BraveResult[]; web?: { results?: BraveResult[] } };
+  const records = news ? data.results : data.web?.results;
+  if (!Array.isArray(records)) return [];
+  return records.flatMap((item): SearchHit[] => {
+    if (!item.title || !item.description || !item.url) return [];
+    let target: URL;
+    try { target = new URL(item.url); } catch { return []; }
+    if (target.protocol !== 'https:' || target.username || target.password) return [];
+    const date = Date.parse(item.page_age || '');
+    if (news && (!Number.isFinite(date) || date > Date.now() + 86400000 || Date.now() - date > 7 * 86400000)) return [];
+    const clean = (value: string) => decodeHtmlEntities(value.replace(/<[^>]*>/g, '')).trim();
+    return [{ title: clean(item.title), text: clean(item.description), url: target.href,
+      publisher: target.hostname.replace(/^www\./, ''), kind: news ? 'news' : 'web',
+      date: Number.isFinite(date) ? new Date(date).toISOString().slice(0, 10) : undefined }];
+  });
+}
+
+export function isFreshSearch(query: string) {
+  return /\b(today|latest|recent|yesterday|right now|breaking|current|this week|news|live|aaj|abhi|taaza|khabar)\b|आज|अभी|ताज़ा|ताजा|खबर|ख़बर|समाचार/i.test(query);
+}
+
 async function lookup(query: string): Promise<SearchAnswer> {
-  const fresh = /\b(today|latest|recent|yesterday|right now|breaking|current news|this week|news|score today)\b/i.test(query);
+  const year = historicalYear(query);
+  const fresh = !year && isFreshSearch(query);
   const subject = subjectOf(query);
   async function publisherResults(): Promise<SearchHit[]> {
     const posts = await fetchPublisherPosts(subject);
-    return posts.filter(p => Date.now() - Date.parse(p.publishedAt) <= 7 * 86400000)
+    return posts.filter(p => Number.isFinite(Date.parse(p.publishedAt)) && Date.parse(p.publishedAt) <= Date.now() + 86400000 && Date.now() - Date.parse(p.publishedAt) <= 7 * 86400000)
       .map(p => ({ title: p.title, url: p.url, text: p.description, kind: 'news',
         publisher: p.source.name, date: p.publishedAt.slice(0, 10) }));
   }
-  const sources = fresh ? [webResults(subject, true), publisherResults()] : [reference(subject), webResults(query, false)];
+  async function archivedResults(): Promise<SearchHit[]> {
+    if (env.nodeEnv === 'test' || env.newsProvider === 'demo') return [];
+    const from = year ? year + '-01-01' : fresh ? new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10) : undefined;
+    const to = year ? year + '-12-31' : new Date().toISOString().slice(0, 10);
+    const saved = await newsArchive.search({ q: subject, from, to, limit: 20 });
+    return saved.map(story => ({ title: story.headline, text: story.summary, url: story.url,
+      publisher: story.publisher, kind: 'news', date: story.publishedAt.slice(0, 10) }));
+  }
+  async function historicalPublisherResults(): Promise<SearchHit[]> {
+    if (env.nodeEnv === 'test' || env.newsProvider === 'demo') return [];
+    const stories = await searchPublisherArchive(subject);
+    return stories.filter(story => !year || story.publishedAt.startsWith(year + '-'))
+      .map(story => ({ title: story.headline, text: story.summary, url: story.url,
+        publisher: story.publisher, kind: 'news', date: story.publishedAt.slice(0, 10) }));
+  }
+  async function providerHistoricalResults(): Promise<SearchHit[]> {
+    if (!year || env.nodeEnv === 'test' || env.newsProvider === 'demo') return [];
+    const from = year + '-01-01';
+    const to = [year + '-12-31', new Date().toISOString().slice(0,10)].sort()[0];
+    if (from > to) return [];
+    const q = subject.replace(/\b(?:18|19|20)\d{2}\b/g, ' ').replace(/\b(?:in|on|of|from|during|news|history|happened|what|the|year)\b/gi,' ').replace(/\s+/g,' ').trim().slice(0,100);
+    if (q.length < 3) return [];
+    const imported = await importHistoricalNews({q,from,to});
+    return imported.stories.map(story => ({title:story.headline,text:story.summary,url:story.url,publisher:story.publisher,kind:'news',date:story.publishedAt.slice(0,10)}));
+  }
+  const sources = fresh ? [webResults(subject, true), publisherResults(), archivedResults()] :
+    [reference(subject), webResults(query, false), archivedResults(), historicalPublisherResults(), providerHistoricalResults()];
+  if (env.braveSearchApiKey) sources.unshift(braveResults(fresh ? subject : query, fresh));
   const responses = await Promise.allSettled(sources);
-  const words = tokens(subject);
+  const words = tokens(subject).filter(word => !year || word !== year);
+  // Historical background may be published later, but its excerpt must mention the requested year.
+  const matchesHistoricalYear = (hit: SearchHit) => !year || (hit.kind === 'news'
+    ? hit.date?.startsWith(year + '-') === true
+    : new RegExp('\\b' + year + '\\b').test(hit.title + ' ' + hit.text));
   const normalized = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-  const ranked = responses.flatMap(r => r.status === 'fulfilled' ? r.value : []).map((hit, order) => {
+  const ranked = responses.flatMap(r => r.status === 'fulfilled' ? r.value : []).filter(matchesHistoricalYear).map((hit, order) => {
     const title = new Set(tokens(hit.title));
     const article = new Set(tokens(hit.text));
     const coverage = words.filter(w => article.has(w) || title.has(w)).length;
     const exact = normalized(hit.title) === normalized(subject);
     const score = (exact ? 10 : 0) + (normalized(hit.title).includes(normalized(query)) ? 5 : 0) + coverage * 2 + words.filter(w => title.has(w)).length + (hit.kind === 'reference' ? 1 : 0);
     return { hit, order, coverage, score };
-  }).filter(r => (fresh && !words.length) || r.coverage >= Math.max(1, Math.ceil(words.length * 0.55)))
+  }).filter(r => ((fresh || !!year) && !words.length && r.hit.kind === 'news') || r.coverage >= Math.max(1, Math.ceil(words.length * 0.55)))
     .sort((a, b) => b.score - a.score || a.order - b.order);
   const hits: SearchHit[] = [];
   const excerpts: string[] = [];
@@ -114,17 +185,20 @@ async function lookup(query: string): Promise<SearchAnswer> {
       const attribution = /\bwho\b/i.test(query) && /\b(invented|built by|commissioned|proposed|created|developed|founded|led|discovered|written|born|president|minister)\b/i.test(s);
       return overlap + (date || attribution ? 3 : 0);
     };
-    const best = passages.reduce((a, b) => score(b) > score(a) ? b : a);
+    const datedPassages = year && hit.kind !== 'news' ? passages.filter(p => new RegExp('\\b' + year + '\\b').test(p)) : passages;
+    if (year && hit.kind !== 'news' && !datedPassages.length && !hit.title.includes(year)) continue;
+    const candidates = datedPassages.length ? datedPassages : passages;
+    const best = candidates.reduce((a, b) => score(b) > score(a) ? b : a);
     const definition = /^(what (?:is|are)|how (?:do|does)|explain|define)\b/i.test(query) && hit.kind === 'reference';
-    const excerpt = (definition ? passages.slice(0, 2).join(' ') : best).trim();
+    const excerpt = (definition && !year ? passages.slice(0, 2).join(' ') : best).trim();
     if (!excerpt || excerpts.includes(excerpt) || (hits.length && hit.kind === 'web' &&
-      !tokens(subject).every(word => tokens(excerpt + ' ' + hit.title).includes(word)))) continue;
+      !words.every(word => tokens(excerpt + ' ' + hit.title).includes(word)))) continue;
     hits.push(hit);
     excerpts.push(excerpt);
     if (hits.length === 3) break;
   }
   const answer = hits.map((hit, i) => excerpts[i] + ' [' + (i + 1) + ']' + (hit.date ? ' (' + hit.date + ')' : '')).join('\n\n');
-  return { hits, answer, topic: hits[0]?.title, unavailable: responses.every(r => r.status === 'rejected') };
+  return { hits, answer, topic: hits[0]?.title, unavailable: responses.some(r => r.status === 'rejected') && responses.every(r => r.status === 'rejected' || r.value.length === 0) };
 }
 
 export function searchPublicWeb(query: string): Promise<SearchAnswer> {
